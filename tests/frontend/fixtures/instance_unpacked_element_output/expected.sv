@@ -25,14 +25,14 @@ module top (
     .data_o(abys_builder_tmp7)  );
 
   always @(*)   begin
-    logic [1:0] abys_dumper_tmp4;
-    abys_dumper_tmp4 = data_i[32'sb0];
-    abys_builder_tmp0 = abys_dumper_tmp4;
+    logic [1:0] abys_dumper_tmp6;
+    abys_dumper_tmp6 = data_i[32'sb0];
+    abys_builder_tmp0 = abys_dumper_tmp6;
   end
   always @(*)   begin
-    logic [1:0] abys_dumper_tmp4;
-    abys_dumper_tmp4 = data_i[32'sb1];
-    abys_builder_tmp2 = abys_dumper_tmp4;
+    logic [1:0] abys_dumper_tmp6;
+    abys_dumper_tmp6 = data_i[32'sb1];
+    abys_builder_tmp2 = abys_dumper_tmp6;
   end
   always @(*) begin
     begin
@@ -49,14 +49,14 @@ module top (
     end
   end
   always @(*)   begin
-    logic [1:0] abys_dumper_tmp4;
-    abys_dumper_tmp4 = data_i[32'sb10];
-    abys_builder_tmp4 = abys_dumper_tmp4;
+    logic [1:0] abys_dumper_tmp6;
+    abys_dumper_tmp6 = data_i[32'sb10];
+    abys_builder_tmp4 = abys_dumper_tmp6;
   end
   always @(*)   begin
-    logic [1:0] abys_dumper_tmp4;
-    abys_dumper_tmp4 = data_i[32'sb11];
-    abys_builder_tmp6 = abys_dumper_tmp4;
+    logic [1:0] abys_dumper_tmp6;
+    abys_dumper_tmp6 = data_i[32'sb11];
+    abys_builder_tmp6 = abys_dumper_tmp6;
   end
 endmodule
 

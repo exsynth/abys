@@ -56,14 +56,28 @@ private:
   }
 
   void create_network() {
+    const auto &graph = module_.node_expr_graph(node_id_);
+    bool uses_x = false;
+    bool uses_z = false;
+    for (ExprId id = ExprGraph::builtin_constant_count; id < graph.size(); ++id) {
+      for (ExprId operand : graph.operands(id)) {
+        uses_x |= operand == ExprGraph::constant_x;
+        uses_z |= operand == ExprGraph::constant_z;
+      }
+    }
     for (ExprId id = 0; id < literals_.size(); ++id) {
       const SignalWidth result_width = bus_ ? 1 : width(id);
-      if (id == ExprGraph::constant_zero) {
+      if (id == ExprGraph::constant_0) {
         literals_[id] = {network_.Node2Edge(network_.GetConst0(), false)};
         continue;
       }
-      if (id == ExprGraph::constant_one) {
+      if (id == ExprGraph::constant_1) {
         literals_[id] = {network_.Node2Edge(network_.GetConst0(), true)};
+        continue;
+      }
+
+      if ((id == ExprGraph::constant_x && !uses_x) || (id == ExprGraph::constant_z && !uses_z)) {
+        opaque_[id] = true;
         continue;
       }
 
@@ -182,7 +196,7 @@ private:
 
   void create_output(ExprId id, std::optional<PortIndex> root_port = std::nullopt) {
     assert(id < is_output_.size());
-    if (opaque_[id] || id == ExprGraph::constant_zero || id == ExprGraph::constant_one ||
+    if (opaque_[id] || id == ExprGraph::constant_0 || id == ExprGraph::constant_1 ||
         (!root_port && is_output_[id])) {
       return;
     }

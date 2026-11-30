@@ -5,8 +5,8 @@ module top (
 
 
   always @(*)   begin
-    logic [7:0] abys_dumper_tmp3;
-    abys_dumper_tmp3 = a[3'b100 +: 8];
-    y = abys_dumper_tmp3;
+    logic [7:0] abys_dumper_tmp5;
+    abys_dumper_tmp5 = a[3'b100 +: 8];
+    y = abys_dumper_tmp5;
   end
 endmodule

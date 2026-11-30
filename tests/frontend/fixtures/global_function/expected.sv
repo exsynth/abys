@@ -2,9 +2,9 @@ function automatic [7:0] invert (
   input [7:0] value
 );
   begin
-    logic [7:0] abys_dumper_tmp4;
-    abys_dumper_tmp4 = (~value);
-    invert = abys_dumper_tmp4;
+    logic [7:0] abys_dumper_tmp6;
+    abys_dumper_tmp6 = (~value);
+    invert = abys_dumper_tmp6;
   end
 endfunction
 
@@ -15,8 +15,8 @@ module top (
 
 
   always @(*)   begin
-    logic [7:0] abys_dumper_tmp3;
-    abys_dumper_tmp3 = invert(a);
-    y = abys_dumper_tmp3;
+    logic [7:0] abys_dumper_tmp5;
+    abys_dumper_tmp5 = invert(a);
+    y = abys_dumper_tmp5;
   end
 endmodule

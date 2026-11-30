@@ -6,8 +6,8 @@ module top (
 
 
   always @(*)   begin
-    logic signed [7:0] abys_dumper_tmp4;
-    abys_dumper_tmp4 = ($signed(a) >>> amount);
-    y = abys_dumper_tmp4;
+    logic signed [7:0] abys_dumper_tmp6;
+    abys_dumper_tmp6 = ($signed(a) >>> amount);
+    y = abys_dumper_tmp6;
   end
 endmodule

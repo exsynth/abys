@@ -258,10 +258,10 @@ void TigTransformer::decompose_unpacked_sequence(Tig::Module &module, NodeId nod
     ExprId enable;
   };
   auto combine_enable = [&](ExprId lhs, ExprId rhs) {
-    if (lhs == ExprGraph::constant_one) {
+    if (lhs == ExprGraph::constant_1) {
       return rhs;
     }
-    if (rhs == ExprGraph::constant_one) {
+    if (rhs == ExprGraph::constant_1) {
       return lhs;
     }
     return builder.create_logical_and(lhs, rhs);
@@ -283,7 +283,7 @@ void TigTransformer::decompose_unpacked_sequence(Tig::Module &module, NodeId nod
   std::stack<PendingUpdate> pending;
   for (size_t operand = sequence_operands.size() - 1; operand != 0; --operand) {
     assert(sequence_operands[operand] != kInvalidExprId);
-    pending.push({sequence_operands[operand], ExprGraph::constant_one});
+    pending.push({sequence_operands[operand], ExprGraph::constant_1});
   }
   while (!pending.empty()) {
     const PendingUpdate current = pending.top();
@@ -350,7 +350,7 @@ void TigTransformer::decompose_unpacked_sequence(Tig::Module &module, NodeId nod
         if (*static_index >= 0 && static_cast<SignalWidth>(*static_index) < extent) {
           const SignalWidth element = static_cast<SignalWidth>(*static_index);
           const ExprId updated = apply_nested_update(next, elements[element], remaining_dims);
-          elements[element] = current.enable == ExprGraph::constant_one
+          elements[element] = current.enable == ExprGraph::constant_1
                                   ? updated
                                   : builder.create_mux(current.enable, updated, elements[element]);
         }
@@ -399,7 +399,7 @@ void TigTransformer::decompose_unpacked_sequence(Tig::Module &module, NodeId nod
           }
           const SignalWidth element = static_cast<SignalWidth>(destination);
           current_elements[element] =
-              current.enable == ExprGraph::constant_one
+              current.enable == ExprGraph::constant_1
                   ? updated_elements[source]
                   : builder.create_mux(current.enable, updated_elements[source],
                                        current_elements[element]);
@@ -419,16 +419,16 @@ void TigTransformer::decompose_unpacked_sequence(Tig::Module &module, NodeId nod
         assert(negative_positions <= std::numeric_limits<SignalWidth>::max() - extent);
         const SignalWidth lane_count = negative_positions + extent;
         std::vector<ExprId> update_lanes(lane_count, fill);
-        std::vector<ExprId> mask_lanes(lane_count, ExprGraph::constant_zero);
+        std::vector<ExprId> mask_lanes(lane_count, ExprGraph::constant_0);
         for (SignalWidth source = 0; source < slice_width; ++source) {
           update_lanes[source] = updated_elements[source];
-          mask_lanes[source] = ExprGraph::constant_one;
+          mask_lanes[source] = ExprGraph::constant_1;
         }
         std::reverse(update_lanes.begin(), update_lanes.end());
         std::reverse(mask_lanes.begin(), mask_lanes.end());
         update_lanes = create_barrel_shift(builder, std::move(update_lanes), amount, fill);
         mask_lanes =
-            create_barrel_shift(builder, std::move(mask_lanes), amount, ExprGraph::constant_zero);
+            create_barrel_shift(builder, std::move(mask_lanes), amount, ExprGraph::constant_0);
         std::reverse(update_lanes.begin(), update_lanes.end());
         std::reverse(mask_lanes.begin(), mask_lanes.end());
         for (SignalWidth element = 0; element < extent; ++element) {
@@ -443,7 +443,7 @@ void TigTransformer::decompose_unpacked_sequence(Tig::Module &module, NodeId nod
       break;
     }
     default: {
-      current_value = current.enable == ExprGraph::constant_one
+      current_value = current.enable == ExprGraph::constant_1
                           ? current.id
                           : builder.create_mux(current.enable, current.id, current_value);
       break;
@@ -499,7 +499,7 @@ void TigTransformer::decompose_dynamic_access() {
           }
           const ExprId fill = module.node_expr_graph(node_id).op(id) == ExprGraph::Op::kAshr
                                   ? lanes.back()
-                                  : ExprGraph::constant_zero;
+                                  : ExprGraph::constant_0;
           lanes = create_barrel_shift(builder, std::move(lanes), expression_operands[1], fill);
           if (!reverse) {
             std::reverse(lanes.begin(), lanes.end());
@@ -592,18 +592,18 @@ void TigTransformer::decompose_dynamic_access() {
             const SignalWidth offset = static_cast<SignalWidth>(affine.offset);
             const SignalWidth lane_count =
                 std::max(outer_dim, static_cast<SignalWidth>(offset + slice_width));
-            std::vector<ExprId> next_lanes(lane_count, ExprGraph::constant_zero);
-            std::vector<ExprId> mask_lanes(lane_count, ExprGraph::constant_zero);
+            std::vector<ExprId> next_lanes(lane_count, ExprGraph::constant_0);
+            std::vector<ExprId> mask_lanes(lane_count, ExprGraph::constant_0);
             for (SignalWidth bit = 0; bit < slice_width; ++bit) {
               next_lanes[offset + bit] = builder.create_static_range(next, bit, 1, false);
-              mask_lanes[offset + bit] = ExprGraph::constant_one;
+              mask_lanes[offset + bit] = ExprGraph::constant_1;
             }
             for (const auto &term : affine.terms) {
               assert(term.stride != std::numeric_limits<BitIndex>::min());
               next_lanes = create_strided_barrel_shift(builder, std::move(next_lanes), term.index,
-                                                       -term.stride, ExprGraph::constant_zero);
+                                                       -term.stride, ExprGraph::constant_0);
               mask_lanes = create_strided_barrel_shift(builder, std::move(mask_lanes), term.index,
-                                                       -term.stride, ExprGraph::constant_zero);
+                                                       -term.stride, ExprGraph::constant_0);
             }
             std::vector<ExprId> result;
             result.reserve(outer_dim);
@@ -638,20 +638,20 @@ void TigTransformer::decompose_dynamic_access() {
           for (SignalWidth bit = 0; bit < outer_dim; ++bit) {
             if (bit < slice_width) {
               next_lanes.push_back(builder.create_static_range(next, bit, 1, false));
-              mask_lanes.push_back(ExprGraph::constant_one);
+              mask_lanes.push_back(ExprGraph::constant_1);
             } else {
-              next_lanes.push_back(ExprGraph::constant_zero);
-              mask_lanes.push_back(ExprGraph::constant_zero);
+              next_lanes.push_back(ExprGraph::constant_0);
+              mask_lanes.push_back(ExprGraph::constant_0);
             }
           }
-          next_lanes.insert(next_lanes.end(), negative_positions, ExprGraph::constant_zero);
-          mask_lanes.insert(mask_lanes.end(), negative_positions, ExprGraph::constant_zero);
+          next_lanes.insert(next_lanes.end(), negative_positions, ExprGraph::constant_0);
+          mask_lanes.insert(mask_lanes.end(), negative_positions, ExprGraph::constant_0);
           std::reverse(next_lanes.begin(), next_lanes.end());
           std::reverse(mask_lanes.begin(), mask_lanes.end());
           next_lanes =
-              create_barrel_shift(builder, std::move(next_lanes), amount, ExprGraph::constant_zero);
+              create_barrel_shift(builder, std::move(next_lanes), amount, ExprGraph::constant_0);
           mask_lanes =
-              create_barrel_shift(builder, std::move(mask_lanes), amount, ExprGraph::constant_zero);
+              create_barrel_shift(builder, std::move(mask_lanes), amount, ExprGraph::constant_0);
           std::reverse(next_lanes.begin(), next_lanes.end());
           std::reverse(mask_lanes.begin(), mask_lanes.end());
           for (SignalWidth bit = 0; bit < outer_dim; ++bit) {

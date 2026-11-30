@@ -6,12 +6,12 @@ module top (
 
 
   always @(*)   begin
-    logic [15:0] abys_dumper_tmp3;
     logic [15:0] abys_dumper_tmp5;
-    logic [15:0] abys_dumper_tmp6;
-    abys_dumper_tmp3 = a;
-    abys_dumper_tmp5 = b;
-    abys_dumper_tmp6 = (abys_dumper_tmp3 * abys_dumper_tmp5);
-    y = abys_dumper_tmp6;
+    logic [15:0] abys_dumper_tmp7;
+    logic [15:0] abys_dumper_tmp8;
+    abys_dumper_tmp5 = a;
+    abys_dumper_tmp7 = b;
+    abys_dumper_tmp8 = (abys_dumper_tmp5 * abys_dumper_tmp7);
+    y = abys_dumper_tmp8;
   end
 endmodule

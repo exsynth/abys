@@ -29,10 +29,10 @@ std::vector<EdgeRef> TigTransformer::create_memory_writes(Tig::Module &module, N
   };
   std::vector<LocalWrite> local_writes;
   const auto conjunction = [&](ExprId a, ExprId b) {
-    if (a == ExprGraph::constant_one) {
+    if (a == ExprGraph::constant_1) {
       return b;
     }
-    if (b == ExprGraph::constant_one) {
+    if (b == ExprGraph::constant_1) {
       return a;
     }
     return builder.create_logical_and(a, b);
@@ -59,7 +59,7 @@ std::vector<EdgeRef> TigTransformer::create_memory_writes(Tig::Module &module, N
     if (module.node_expr_graph(op_id).op(id) == ExprGraph::Op::kCase ||
         module.node_expr_graph(op_id).op(id) == ExprGraph::Op::kUnpackedCase) {
       const ExprId selector = expr_operands.at(0);
-      ExprId unmatched = ExprGraph::constant_one;
+      ExprId unmatched = ExprGraph::constant_1;
       size_t operand = 1;
       while (operand + 1 < expr_operands.size()) {
         const ExprId match = builder.create_match(selector, expr_operands[operand]);
@@ -92,7 +92,7 @@ std::vector<EdgeRef> TigTransformer::create_memory_writes(Tig::Module &module, N
     if (region.empty()) {
       for (SignalWidth extent : full_extents) {
         assert(extent <= static_cast<SignalWidth>(std::numeric_limits<BitIndex>::max()));
-        region.push_back(ExprGraph::constant_zero);
+        region.push_back(ExprGraph::constant_0);
         region.push_back(builder.find_or_create_const(
             static_cast<BitIndex>(extent),
             ExprBuilder::minimum_unsigned_width(static_cast<BitIndex>(extent)), false));
@@ -110,7 +110,7 @@ std::vector<EdgeRef> TigTransformer::create_memory_writes(Tig::Module &module, N
          add_node_output_expr(module, op_id, data, create_temporary_name(module)),
          std::move(region_refs), std::move(region_ranges)});
   };
-  lower_update(lower_update, sequence_id, ExprGraph::constant_one);
+  lower_update(lower_update, sequence_id, ExprGraph::constant_1);
 
   const SignalWidth outer_dim = module.node_expr_graph(op_id).outer_dim(sequence_id);
   const bool sign = module.node_expr_graph(op_id).outer_sign(sequence_id);
@@ -185,7 +185,7 @@ bool TigTransformer::create_memory_reads(Tig::Module &module, NodeId op_id, Expr
                  static_cast<SignalWidth>(std::numeric_limits<BitIndex>::max()));
           const BitIndex extent = static_cast<BitIndex>(dimension->extent);
           const ExprId extent_id =
-              extent == 1 ? ExprGraph::constant_one
+              extent == 1 ? ExprGraph::constant_1
                           : expr_builder.find_or_create_const(
                                 extent, ExprBuilder::minimum_unsigned_width(extent), false);
           region_refs.push_back(
@@ -202,7 +202,7 @@ bool TigTransformer::create_memory_reads(Tig::Module &module, NodeId op_id, Expr
           read_inputs = module.node_inputs(source_id);
           region_ranges = module.node_memory_range_flags(source_id);
         } else {
-          const auto ren = add_node_output_expr(module, op_id, ExprGraph::constant_one,
+          const auto ren = add_node_output_expr(module, op_id, ExprGraph::constant_1,
                                                 create_temporary_name(module));
           read_inputs = {ren, input};
         }

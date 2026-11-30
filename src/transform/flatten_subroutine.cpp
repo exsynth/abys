@@ -22,7 +22,7 @@ void TigTransformer::flatten_subroutine() {
         diagnostics_.error(DiagnosticId::kLoweringUnsupportedExpressionReplacedWithZero,
                            std::move(detail));
         expr_graph.set_op(call_id, ExprGraph::Op::kConvert);
-        expr_graph.set_operands(call_id, {ExprGraph::constant_zero});
+        expr_graph.set_operands(call_id, {ExprGraph::constant_0});
       };
       for (ExprId call_id = 0; call_id < expr_graph.size(); ++call_id) {
         if (expr_graph.op(call_id) != ExprGraph::Op::kCall) {
@@ -41,7 +41,7 @@ void TigTransformer::flatten_subroutine() {
           diagnostics_.error(DiagnosticId::kTransformRecursiveSubroutineCallReplacedWithZero,
                              expr_graph.call_name(call_id));
           expr_graph.set_op(call_id, ExprGraph::Op::kConvert);
-          expr_graph.set_operands(call_id, {ExprGraph::constant_zero});
+          expr_graph.set_operands(call_id, {ExprGraph::constant_0});
           continue;
         }
         if (subr_id >= design_.subroutines.size() ||
@@ -73,9 +73,11 @@ void TigTransformer::flatten_subroutine() {
         if (!call_valid) {
           continue;
         }
-        id_map.emplace(ExprGraph::constant_zero, ExprGraph::constant_zero);
-        id_map.emplace(ExprGraph::constant_one, ExprGraph::constant_one);
-        for (ExprId src_id = 2; src_id < subr.expr_graph.size(); ++src_id) {
+        for (ExprId id = 0; id < ExprGraph::builtin_constant_count; ++id) {
+          id_map.emplace(id, id);
+        }
+        for (ExprId src_id = ExprGraph::builtin_constant_count; src_id < subr.expr_graph.size();
+             ++src_id) {
           if (subr.expr_graph.op(src_id) == ExprGraph::Op::kConst) {
             id_map.emplace(src_id, expr_graph.append_copy(subr.expr_graph, src_id, {}));
           }

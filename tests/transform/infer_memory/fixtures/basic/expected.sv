@@ -24,17 +24,17 @@ module top (
     abys_transformer_tmp5 = write_data;
   end
   always @(*)   begin
-    logic [7:0] abys_dumper_tmp3;
-    logic signed [3:0] abys_dumper_tmp5;
-    logic [3:0] abys_dumper_tmp8;
-    abys_dumper_tmp3 = abys_transformer_tmp8;
-    abys_dumper_tmp5 = read_base;
-    abys_dumper_tmp8 = (abys_dumper_tmp5 + offset);
-    read_data = abys_dumper_tmp3;
-    abys_transformer_tmp0 = abys_dumper_tmp5;
+    logic [7:0] abys_dumper_tmp5;
+    logic signed [3:0] abys_dumper_tmp7;
+    logic [3:0] abys_dumper_tmp10;
+    abys_dumper_tmp5 = abys_transformer_tmp8;
+    abys_dumper_tmp7 = read_base;
+    abys_dumper_tmp10 = (abys_dumper_tmp7 + offset);
+    read_data = abys_dumper_tmp5;
+    abys_transformer_tmp0 = abys_dumper_tmp7;
     abys_transformer_tmp1 = 1'b1;
     abys_transformer_tmp6 = offset;
-    abys_transformer_tmp7 = abys_dumper_tmp8;
+    abys_transformer_tmp7 = abys_dumper_tmp10;
   end
   always @(*) begin
     abys_transformer_tmp2 = memory[abys_transformer_tmp0 +: 2];

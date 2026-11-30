@@ -6,8 +6,8 @@ module top (
 
 
   always @(*)   begin
-    logic abys_dumper_tmp4;
-    abys_dumper_tmp4 = a[($signed(9'({1'b0, 1'b0})) + ($signed(9'({1'b0, index})) * $signed(9'($signed(2'sb1)))))];
-    y = abys_dumper_tmp4;
+    logic abys_dumper_tmp6;
+    abys_dumper_tmp6 = a[($signed(9'({1'b0, 1'b0})) + ($signed(9'({1'b0, index})) * $signed(9'($signed(2'sb1)))))];
+    y = abys_dumper_tmp6;
   end
 endmodule

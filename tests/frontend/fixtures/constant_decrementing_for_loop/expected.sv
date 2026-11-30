@@ -5,26 +5,26 @@ module top (
 
 
   always @(*)   begin
-    logic abys_dumper_tmp8;
-    logic [3:0] abys_dumper_tmp9;
-    logic abys_dumper_tmp15;
-    logic [3:0] abys_dumper_tmp16;
-    logic abys_dumper_tmp22;
-    logic [3:0] abys_dumper_tmp23;
-    logic abys_dumper_tmp29;
-    logic [3:0] abys_dumper_tmp30;
-    abys_dumper_tmp8 = a[2'b11];
-    abys_dumper_tmp9 = 4'b0;
-    abys_dumper_tmp9[2'b11] = abys_dumper_tmp8;
-    abys_dumper_tmp15 = a[2'b10];
-    abys_dumper_tmp16 = abys_dumper_tmp9;
-    abys_dumper_tmp16[2'b10] = abys_dumper_tmp15;
-    abys_dumper_tmp22 = a[1'b1];
-    abys_dumper_tmp23 = abys_dumper_tmp16;
-    abys_dumper_tmp23[1'b1] = abys_dumper_tmp22;
-    abys_dumper_tmp29 = a[1'b0];
-    abys_dumper_tmp30 = abys_dumper_tmp23;
-    abys_dumper_tmp30[1'b0] = abys_dumper_tmp29;
-    y = abys_dumper_tmp30;
+    logic abys_dumper_tmp10;
+    logic [3:0] abys_dumper_tmp11;
+    logic abys_dumper_tmp17;
+    logic [3:0] abys_dumper_tmp18;
+    logic abys_dumper_tmp24;
+    logic [3:0] abys_dumper_tmp25;
+    logic abys_dumper_tmp31;
+    logic [3:0] abys_dumper_tmp32;
+    abys_dumper_tmp10 = a[2'b11];
+    abys_dumper_tmp11 = 4'b0;
+    abys_dumper_tmp11[2'b11] = abys_dumper_tmp10;
+    abys_dumper_tmp17 = a[2'b10];
+    abys_dumper_tmp18 = abys_dumper_tmp11;
+    abys_dumper_tmp18[2'b10] = abys_dumper_tmp17;
+    abys_dumper_tmp24 = a[1'b1];
+    abys_dumper_tmp25 = abys_dumper_tmp18;
+    abys_dumper_tmp25[1'b1] = abys_dumper_tmp24;
+    abys_dumper_tmp31 = a[1'b0];
+    abys_dumper_tmp32 = abys_dumper_tmp25;
+    abys_dumper_tmp32[1'b0] = abys_dumper_tmp31;
+    y = abys_dumper_tmp32;
   end
 endmodule

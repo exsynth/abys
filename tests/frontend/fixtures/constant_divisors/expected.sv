@@ -6,13 +6,13 @@ module top (
 
 
   always @(*)   begin
-    logic [3:0] abys_dumper_tmp4;
-    abys_dumper_tmp4 = (a / 4'b11);
-    quotient = abys_dumper_tmp4;
+    logic [3:0] abys_dumper_tmp6;
+    abys_dumper_tmp6 = (a / 4'b11);
+    quotient = abys_dumper_tmp6;
   end
   always @(*)   begin
-    logic [3:0] abys_dumper_tmp4;
-    abys_dumper_tmp4 = (a % 4'b11);
-    remainder = abys_dumper_tmp4;
+    logic [3:0] abys_dumper_tmp6;
+    abys_dumper_tmp6 = (a % 4'b11);
+    remainder = abys_dumper_tmp6;
   end
 endmodule

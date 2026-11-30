@@ -19,44 +19,44 @@ module top (
     buf_copy = a;
   end
   always @(*)   begin
-    logic abys_dumper_tmp3;
-    abys_dumper_tmp3 = (~b);
-    inverted = abys_dumper_tmp3;
+    logic abys_dumper_tmp5;
+    abys_dumper_tmp5 = (~b);
+    inverted = abys_dumper_tmp5;
   end
   always @(*)   begin
-    logic abys_dumper_tmp5;
-    abys_dumper_tmp5 = (a & b & c);
-    all_high = abys_dumper_tmp5;
+    logic abys_dumper_tmp7;
+    abys_dumper_tmp7 = (a & b & c);
+    all_high = abys_dumper_tmp7;
   end
   always @(*)   begin
-    logic abys_dumper_tmp5;
-    logic abys_dumper_tmp6;
-    abys_dumper_tmp5 = (a & b & c);
-    abys_dumper_tmp6 = (~abys_dumper_tmp5);
-    any_low = abys_dumper_tmp6;
+    logic abys_dumper_tmp7;
+    logic abys_dumper_tmp8;
+    abys_dumper_tmp7 = (a & b & c);
+    abys_dumper_tmp8 = (~abys_dumper_tmp7);
+    any_low = abys_dumper_tmp8;
   end
   always @(*)   begin
-    logic abys_dumper_tmp5;
-    abys_dumper_tmp5 = (a | b | c);
-    any_high = abys_dumper_tmp5;
+    logic abys_dumper_tmp7;
+    abys_dumper_tmp7 = (a | b | c);
+    any_high = abys_dumper_tmp7;
   end
   always @(*)   begin
-    logic abys_dumper_tmp5;
-    logic abys_dumper_tmp6;
-    abys_dumper_tmp5 = (a | b | c);
-    abys_dumper_tmp6 = (~abys_dumper_tmp5);
-    all_low = abys_dumper_tmp6;
+    logic abys_dumper_tmp7;
+    logic abys_dumper_tmp8;
+    abys_dumper_tmp7 = (a | b | c);
+    abys_dumper_tmp8 = (~abys_dumper_tmp7);
+    all_low = abys_dumper_tmp8;
   end
   always @(*)   begin
-    logic abys_dumper_tmp5;
-    abys_dumper_tmp5 = (a ^ b ^ c);
-    odd = abys_dumper_tmp5;
+    logic abys_dumper_tmp7;
+    abys_dumper_tmp7 = (a ^ b ^ c);
+    odd = abys_dumper_tmp7;
   end
   always @(*)   begin
-    logic abys_dumper_tmp5;
-    logic abys_dumper_tmp6;
-    abys_dumper_tmp5 = (a ^ b ^ c);
-    abys_dumper_tmp6 = (~abys_dumper_tmp5);
-    even = abys_dumper_tmp6;
+    logic abys_dumper_tmp7;
+    logic abys_dumper_tmp8;
+    abys_dumper_tmp7 = (a ^ b ^ c);
+    abys_dumper_tmp8 = (~abys_dumper_tmp7);
+    even = abys_dumper_tmp8;
   end
 endmodule

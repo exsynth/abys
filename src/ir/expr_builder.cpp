@@ -121,10 +121,10 @@ bool ExprBuilder::is_sequence(ExprId id) const {
 }
 
 ExprId ExprBuilder::get_constant_zero() {
-  return ExprGraph::constant_zero;
+  return ExprGraph::constant_0;
 }
 ExprId ExprBuilder::get_constant_one() {
-  return ExprGraph::constant_one;
+  return ExprGraph::constant_1;
 }
 
 ExprId ExprBuilder::find_or_create_input(std::string name, SignalWidth width, bool sign) {
@@ -162,10 +162,16 @@ ExprId ExprBuilder::find_or_create_unpacked_input(std::string name,
 ExprId ExprBuilder::find_or_create_const(std::string value, SignalWidth width, bool sign) {
   if (width == 1 && !sign) {
     if (value == "1'b0") {
-      return ExprGraph::constant_zero;
+      return ExprGraph::constant_0;
     }
     if (value == "1'b1") {
-      return ExprGraph::constant_one;
+      return ExprGraph::constant_1;
+    }
+    if (value == "1'bx") {
+      return ExprGraph::constant_x;
+    }
+    if (value == "1'bz") {
+      return ExprGraph::constant_z;
     }
   }
   const ExprId id = graph_.append(ExprGraph::Op::kConst, width, sign);
@@ -374,7 +380,7 @@ ExprId ExprBuilder::create_mux(ExprId cond, ExprId then, ExprId else_id) {
   } else {
     diagnostics_.error(DiagnosticId::kLoweringUnsupportedExpressionReplacedWithZero,
                        "mux has no valid data operand");
-    return ExprGraph::constant_zero;
+    return ExprGraph::constant_0;
   }
   const auto op = unpacked_shape ? ExprGraph::Op::kUnpackedMux : ExprGraph::Op::kMux;
   const ExprId id = graph_.append(op, outer_dim, sign, {cond, then, else_id});

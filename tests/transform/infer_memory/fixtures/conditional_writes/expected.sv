@@ -29,10 +29,10 @@ module top (
     abys_transformer_tmp11 = write_data;
   end
   always @(*)   begin
-    logic abys_dumper_tmp4;
-    abys_dumper_tmp4 = (!write_enable);
+    logic abys_dumper_tmp6;
+    abys_dumper_tmp6 = (!write_enable);
     abys_transformer_tmp6 = write_index;
-    abys_transformer_tmp7 = abys_dumper_tmp4;
+    abys_transformer_tmp7 = abys_dumper_tmp6;
     abys_transformer_tmp8 = write_data;
   end
   always @(*)   begin

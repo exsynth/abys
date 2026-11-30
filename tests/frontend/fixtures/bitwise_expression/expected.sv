@@ -7,10 +7,10 @@ module top (
 
 
   always @(*)   begin
-    logic [7:0] abys_dumper_tmp4;
     logic [7:0] abys_dumper_tmp6;
-    abys_dumper_tmp4 = (a & b);
-    abys_dumper_tmp6 = (abys_dumper_tmp4 | c);
-    y = abys_dumper_tmp6;
+    logic [7:0] abys_dumper_tmp8;
+    abys_dumper_tmp6 = (a & b);
+    abys_dumper_tmp8 = (abys_dumper_tmp6 | c);
+    y = abys_dumper_tmp8;
   end
 endmodule

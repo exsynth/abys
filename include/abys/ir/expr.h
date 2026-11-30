@@ -82,8 +82,11 @@ public:
   };
 
   // IDs for built-in constants.
-  static constexpr ExprId constant_zero = 0;
-  static constexpr ExprId constant_one = 1;
+  static constexpr ExprId constant_0 = 0;
+  static constexpr ExprId constant_1 = 1;
+  static constexpr ExprId constant_x = 2;
+  static constexpr ExprId constant_z = 3;
+  static constexpr ExprId builtin_constant_count = 4;
 
   // Creates the built-in constants.
   ExprGraph();

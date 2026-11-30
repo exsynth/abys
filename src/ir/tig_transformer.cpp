@@ -52,8 +52,9 @@ void TigTransformer::clean_op_node(Tig::Module &module, NodeId node_id) {
   auto &source = module.node_expr_graph(node_id);
   ExprGraph compact;
   std::vector<ExprId> remap(source.size(), kInvalidExprId);
-  remap[ExprGraph::constant_zero] = ExprGraph::constant_zero;
-  remap[ExprGraph::constant_one] = ExprGraph::constant_one;
+  for (ExprId id = 0; id < ExprGraph::builtin_constant_count; ++id) {
+    remap[id] = id;
+  }
 
   const auto clone = [&](const auto &self, ExprId old_id) -> ExprId {
     if (old_id == kInvalidExprId) {

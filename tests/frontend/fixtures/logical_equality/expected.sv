@@ -7,10 +7,10 @@ module top (
 
 
   always @(*)   begin
-    logic abys_dumper_tmp5;
-    logic abys_dumper_tmp6;
-    abys_dumper_tmp5 = (a == b);
-    abys_dumper_tmp6 = (valid & abys_dumper_tmp5);
-    y = abys_dumper_tmp6;
+    logic abys_dumper_tmp7;
+    logic abys_dumper_tmp8;
+    abys_dumper_tmp7 = (a == b);
+    abys_dumper_tmp8 = (valid & abys_dumper_tmp7);
+    y = abys_dumper_tmp8;
   end
 endmodule

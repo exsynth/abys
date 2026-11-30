@@ -6,10 +6,12 @@
 namespace abys::ir {
 
 ExprGraph::ExprGraph()
-    : next_op_indices_{}, operators_{Op::kConst, Op::kConst}, op_indices_{0, 1}, outer_dims_{1, 1},
-      outer_signs_{false, false}, operands_(2), unpacked_shape_ids_{kInvalidShape, kInvalidShape},
-      constant_values_{"1'b0", "1'b1"} {
-  next_op_indices_[static_cast<size_t>(Op::kConst)] = 2;
+    : next_op_indices_{}, operators_(builtin_constant_count, Op::kConst),
+      op_indices_{constant_0, constant_1, constant_x, constant_z},
+      outer_dims_(builtin_constant_count, 1), outer_signs_(builtin_constant_count, false),
+      operands_(builtin_constant_count), unpacked_shape_ids_(builtin_constant_count, kInvalidShape),
+      constant_values_{"1'b0", "1'b1", "1'bx", "1'bz"} {
+  next_op_indices_[static_cast<size_t>(Op::kConst)] = builtin_constant_count;
 }
 
 ExprId ExprGraph::size() const {
@@ -76,7 +78,7 @@ void ExprGraph::replace_with(ExprId id, ExprId source) {
 }
 
 void ExprGraph::set_op(ExprId id, ExprGraph::Op op) {
-  assert(id > ExprGraph::constant_one && op != ExprGraph::Op::kCount);
+  assert(id >= builtin_constant_count && op != ExprGraph::Op::kCount);
   if (operators_[id] == op) {
     return;
   }
@@ -141,7 +143,7 @@ const std::string &ExprGraph::constant_value(ExprId id) const {
 }
 
 void ExprGraph::set_constant_value(ExprId id, std::string value) {
-  assert(id > constant_one && op(id) == Op::kConst);
+  assert(id >= builtin_constant_count && op(id) == Op::kConst);
   constant_values_[op_indices_[id]] = std::move(value);
 }
 

@@ -85,8 +85,8 @@ void TigTransformer::blast_expr_graph(Tig::Module &module, NodeId node_id,
       const auto &operand = blasted_ids[expr_operands.front()];
       assert(!operand.empty());
       bits = operand;
-      bits.resize(width, graph.outer_sign(expr_operands.front()) ? operand.back()
-                                                                 : ExprGraph::constant_zero);
+      bits.resize(width,
+                  graph.outer_sign(expr_operands.front()) ? operand.back() : ExprGraph::constant_0);
       break;
     }
     case ExprGraph::Op::kReverse:
