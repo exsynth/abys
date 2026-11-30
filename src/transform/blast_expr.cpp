@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstddef>
 #include <limits>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -20,6 +21,19 @@ void TigTransformer::blast_expr_graph(Tig::Module &module, NodeId node_id,
   ExprBuilder builder(module.node_expr_graph(node_id), diagnostics_);
   std::vector<ExprId> word_outputs(expr_count, kInvalidExprId);
   std::vector<bool> propagate_unpacked_assign(expr_count, false);
+  const auto constant_bit = [](char digit) {
+    switch (digit) {
+    case '0':
+      return ExprGraph::constant_0;
+    case '1':
+      return ExprGraph::constant_1;
+    case 'x':
+      return ExprGraph::constant_x;
+    default:
+      assert(digit == 'z');
+      return ExprGraph::constant_z;
+    }
+  };
   const auto find_or_create_word_output = [&](ExprId id) {
     if (id == kInvalidExprId) {
       return id;
@@ -75,6 +89,31 @@ void TigTransformer::blast_expr_graph(Tig::Module &module, NodeId node_id,
     auto &bits = blasted_ids[id];
     bits.reserve(width);
     switch (graph.op(id)) {
+    case ExprGraph::Op::kConst: {
+      assert(!shape);
+      const std::string_view literal = graph.constant_value(id);
+      const bool negative = literal.starts_with('-');
+      const auto suffix = literal.substr(literal.find('\'') + 1);
+      const auto digits = suffix.substr(suffix.starts_with('s') ? 2 : 1);
+      assert(!digits.empty());
+      const char leading = digits.front();
+      const char padding = leading == 'x' || leading == 'z' ? leading : '0';
+      word_outputs[id] = id;
+      bool invert = false;
+      for (SignalWidth bit = 0; bit < width; ++bit) {
+        char digit = bit < digits.size() ? digits[digits.size() - bit - 1] : padding;
+        if (negative) {
+          assert(digit == '0' || digit == '1');
+          if (invert) {
+            digit = digit == '0' ? '1' : '0';
+          } else if (digit == '1') {
+            invert = true;
+          }
+        }
+        bits.push_back(constant_bit(digit));
+      }
+      break;
+    }
     case ExprGraph::Op::kConcat:
       for (auto operand = expr_operands.rbegin(); operand != expr_operands.rend(); ++operand) {
         bits.insert(bits.end(), blasted_ids[*operand].begin(), blasted_ids[*operand].end());
