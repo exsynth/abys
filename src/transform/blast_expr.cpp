@@ -16,7 +16,7 @@ void TigTransformer::blast_expr_graph(Tig::Module &module, NodeId node_id,
   assert(module.node_kind(node_id) == Tig::Module::NodeKind::kOp);
   auto &graph = module.node_expr_graph(node_id);
   const size_t expr_count = blasted_ids.size();
-  assert(expr_count <= nodes.size());
+  assert(expr_count <= graph.size());
   ExprBuilder builder(module.node_expr_graph(node_id), diagnostics_);
   std::vector<ExprId> word_outputs(expr_count, kInvalidExprId);
   std::vector<bool> propagate_unpacked_assign(expr_count, false);
