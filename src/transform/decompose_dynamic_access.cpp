@@ -190,7 +190,7 @@ void TigTransformer::decompose_unpacked_range(Tig::Module &module, NodeId node_i
     assert(fill_width <= std::numeric_limits<SignalWidth>::max() / dimension);
     fill_width *= dimension;
   }
-  ExprId fill = builder.find_or_create_const(std::to_string(fill_width) + "'bx", fill_width,
+  ExprId fill = builder.find_or_create_const(format_fill_constant(fill_width, 'x'), fill_width,
                                              data_shape->inner_sign);
   if (!remaining_dims.empty()) {
     fill = builder.create_unpacked_fold(fill, remaining_dims, data_shape->inner_dim,
@@ -521,7 +521,7 @@ void TigTransformer::decompose_dynamic_access() {
           const SignalWidth data_outer_dim = builder.get_outer_dim(data);
           assert(module.node_expr_graph(node_id).outer_dim(id) > 0);
           assert(module.node_expr_graph(node_id).outer_dim(id) <= data_outer_dim);
-          const ExprId fill = builder.find_or_create_const("1'bx", 1, false);
+          const ExprId fill = ExprGraph::constant_x;
           std::vector<ExprId> result;
           if (can_decompose_affine_index(builder, affine) &&
               static_cast<uint64_t>(affine.offset) +
@@ -696,8 +696,8 @@ void TigTransformer::decompose_dynamic_access() {
             assert(fill_width <= std::numeric_limits<SignalWidth>::max() / dimension);
             fill_width *= dimension;
           }
-          ExprId fill = builder.find_or_create_const(std::to_string(fill_width) + "'bx", fill_width,
-                                                     data_shape->inner_sign);
+          ExprId fill = builder.find_or_create_const(format_fill_constant(fill_width, 'x'),
+                                                     fill_width, data_shape->inner_sign);
           if (!remaining_dims.empty()) {
             fill = builder.create_unpacked_fold(fill, remaining_dims, data_shape->inner_dim,
                                                 data_shape->inner_sign);

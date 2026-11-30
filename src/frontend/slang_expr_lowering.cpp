@@ -36,8 +36,8 @@ private:
                                     signal_shape.inner_dim(), signal_shape.inner_sign());
     }
     const SignalWidth width = type.getBitstreamWidth();
-    return builder_.find_or_create_const(std::to_string(width) + "'b" + std::string(width, bit),
-                                         width, type.isSigned());
+    return builder_.find_or_create_const(ir::format_fill_constant(width, bit), width,
+                                         type.isSigned());
   }
 
   ExprId create_zero(const slang::ast::Type &type) { return create_filled(type, '0'); }
@@ -309,8 +309,9 @@ public:
       case KnownSystemName::ValuePlusArgs:
         context_.diagnostics.warning(DiagnosticId::kLoweringSystemFunctionReplacedWithZero,
                                      std::string(expr.getSubroutineName()));
-        expr_stack_.push_back(builder_.find_or_create_const(
-            std::to_string(expr_bit_count(expr)) + "'b0", expr_bit_count(expr), expr_sign(expr)));
+        expr_stack_.push_back(
+            builder_.find_or_create_const(ir::format_fill_constant(expr_bit_count(expr), '0'),
+                                          expr_bit_count(expr), expr_sign(expr)));
         return;
       default:
         replace_with_zero(expr,

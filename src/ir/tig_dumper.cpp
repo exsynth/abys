@@ -17,7 +17,7 @@ std::string format_and_expr(const boop::AndNetwork &network, int id,
                             const std::vector<std::string> &inputs,
                             const std::vector<SignalWidth> &input_widths, SignalWidth width) {
   if (network.IsConst0(id)) {
-    return std::to_string(width) + "'b0";
+    return format_fill_constant(width, '0');
   }
   if (network.IsPi(id)) {
     const int index = network.GetPiIndex(id);

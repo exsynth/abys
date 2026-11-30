@@ -79,6 +79,11 @@ struct UnpackedShape {
   }
 };
 
+inline std::string format_fill_constant(SignalWidth width, char bit) {
+  assert(bit == '0' || bit == 'x');
+  return std::to_string(width) + "'b" + bit;
+}
+
 inline std::string format_integral_constant(BitIndex index, SignalWidth width, bool sign) {
   using UnsignedBitIndex = std::make_unsigned_t<BitIndex>;
   const bool negative = index < 0;

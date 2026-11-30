@@ -605,10 +605,9 @@ public:
     }
     const auto &return_type = symbol.getReturnType();
     const SignalWidth return_bit_count = return_type.getBitstreamWidth();
-    const std::string return_unknown(return_bit_count, 'x');
     stmt_builder.get_expr_builder().update_value(
         std::string(symbol.name), stmt_builder.get_expr_builder().find_or_create_const(
-                                      std::to_string(return_bit_count) + "'b" + return_unknown,
+                                      ir::format_fill_constant(return_bit_count, 'x'),
                                       return_bit_count, return_type.isSigned()));
     const auto *previous_subroutine = context_.current_subroutine;
     const bool previous_subroutine_unsupported = context_.current_subroutine_unsupported;
@@ -633,7 +632,8 @@ public:
       context_.diagnostics.error(DiagnosticId::kLoweringUnsupportedExpressionReplacedWithZero,
                                  "function return: " + std::string(symbol.name));
       ret = stmt_builder.get_expr_builder().find_or_create_const(
-          std::to_string(return_bit_count) + "'b0", return_bit_count, return_type.isSigned());
+          ir::format_fill_constant(return_bit_count, '0'), return_bit_count,
+          return_type.isSigned());
     }
     bool captures_valid = true;
     stmt_builder.for_each_input([&](const std::string &name, SignalWidth outer_dim, bool outer_sign,

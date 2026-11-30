@@ -40,9 +40,8 @@ NodeId TigBuilder::create_node(ModuleId module_id, NodeKind kind) {
 EdgeRef TigBuilder::create_zero_signal(ModuleId module_id, const EdgeSpec &spec) {
   const NodeId node_id = create_operation(module_id);
   ExprBuilder expr_builder(get_expr_graph(module_id, node_id), diagnostics_);
-  const ExprId expr_id = expr_builder.find_or_create_const(std::to_string(spec.outer_dim) + "'b" +
-                                                               std::string(spec.outer_dim, '0'),
-                                                           spec.outer_dim, spec.outer_sign);
+  const ExprId expr_id = expr_builder.find_or_create_const(
+      format_fill_constant(spec.outer_dim, '0'), spec.outer_dim, spec.outer_sign);
   add_node_output_expr(module_id, node_id, spec.name, expr_id, true);
   return {node_id, 0};
 }

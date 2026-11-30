@@ -8,11 +8,11 @@ module top (
   always @(*)   begin
       logic [3:0] abys_dumper_tmp14 [0:1];
       logic [3:0] abys_dumper_tmp16;
-      abys_dumper_tmp14[0] = 4'bxxxx;
-      abys_dumper_tmp14[1] = 4'bxxxx;
+      abys_dumper_tmp14[0] = 4'bx;
+      abys_dumper_tmp14[1] = 4'bx;
       if (select_i) begin
-        abys_dumper_tmp14[0] = 4'bxxxx;
-        abys_dumper_tmp14[1] = 4'bxxxx;
+        abys_dumper_tmp14[0] = 4'bx;
+        abys_dumper_tmp14[1] = 4'bx;
         abys_dumper_tmp14[32'sb0] = data_i;
       end else begin
       end
