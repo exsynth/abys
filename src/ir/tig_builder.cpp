@@ -407,10 +407,12 @@ void TigBuilder::resolve_edge_writes(ModuleId module_id) {
       module.node_output_name(state_ref.node_id, state_ref.port_idx) = create_temporary_signal(
           module_id, module.signals.outer_dim(*index), module.signals.outer_sign(*index), shape);
       module.node_inputs(outer_multi_driver_node_id).clear();
-      add_node_input(module_id, old_head_ref.node_id, state_ref.node_id, state_ref.port_idx);
-      module.node_inputs(outer_multi_driver_node_id)
-          .insert(module.node_inputs(outer_multi_driver_node_id).end(),
-                  non_edge_driver_refs.begin(), non_edge_driver_refs.end());
+      input_specs_[module_id][outer_multi_driver_node_id].clear();
+      add_node_input(module_id, outer_multi_driver_node_id, state_ref.node_id, state_ref.port_idx);
+      for (const auto &driver_ref : non_edge_driver_refs) {
+        add_node_input(module_id, outer_multi_driver_node_id, driver_ref.node_id,
+                       driver_ref.port_idx);
+      }
     }
     begin = end;
   }
@@ -420,33 +422,29 @@ void TigBuilder::resolve_edge_writes(ModuleId module_id) {
 void TigBuilder::wire_connections(ModuleId module_id) {
   Module &module = design_.modules[module_id];
   for (size_t node_id = 0; node_id < input_specs_[module_id].size(); ++node_id) {
-    auto &specs = input_specs_[module_id][node_id];
+    const auto &specs = input_specs_[module_id][node_id];
+    assert(specs.empty() || specs.size() == module.node_inputs(node_id).size());
     for (size_t i = 0; i < specs.size(); ++i) {
       const std::string &name = specs[i].name;
-      if (!name.empty()) {
-        const auto &signal_map = signal_maps_[module_id];
-        const auto it = signal_map.find(name);
-        if (it == signal_map.end()) {
-          diagnostics_.warning(DiagnosticId::kLoweringUnresolvedSignalInput,
-                               module.name + module.variant_suffix + "." + name);
-          const EdgeRef zero_ref = create_zero_signal(module_id, specs[i]);
-          set_node_input(module_id, static_cast<NodeId>(node_id), static_cast<PortIndex>(i),
-                         zero_ref);
-          continue;
-        }
-        assert(it->second.node_id != kInvalidNodeId);
-        const auto spec = get_edge_spec(module_id, it->second);
-        assert(specs[i].outer_dim == spec.outer_dim);
-        assert(specs[i].outer_sign == spec.outer_sign);
-        set_node_input(module_id, static_cast<NodeId>(node_id), static_cast<PortIndex>(i),
-                       it->second);
-      } else {
-        const EdgeRef input_ref =
-            get_node_input(module_id, static_cast<NodeId>(node_id), static_cast<PortIndex>(i));
-        if (input_ref.node_id == kInvalidNodeId) {
-          continue;
-        }
+      if (name.empty()) {
+        continue;
       }
+      const auto &signal_map = signal_maps_[module_id];
+      const auto it = signal_map.find(name);
+      if (it == signal_map.end()) {
+        diagnostics_.warning(DiagnosticId::kLoweringUnresolvedSignalInput,
+                             module.name + module.variant_suffix + "." + name);
+        const EdgeRef zero_ref = create_zero_signal(module_id, specs[i]);
+        set_node_input(module_id, static_cast<NodeId>(node_id), static_cast<PortIndex>(i),
+                       zero_ref);
+        continue;
+      }
+      assert(it->second.node_id != kInvalidNodeId);
+      const auto spec = get_edge_spec(module_id, it->second);
+      assert(specs[i].outer_dim == spec.outer_dim);
+      assert(specs[i].outer_sign == spec.outer_sign);
+      set_node_input(module_id, static_cast<NodeId>(node_id), static_cast<PortIndex>(i),
+                     it->second);
     }
   }
   for (SubrId subr_id = 0; subr_id < design_.subroutines.size(); ++subr_id) {

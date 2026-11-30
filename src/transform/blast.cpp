@@ -172,6 +172,9 @@ void TigTransformer::insert_fixed_interfaces(Tig::Module &module) {
     const NodeKind consumer_kind = module.node_kind(consumer_id);
     for (size_t input_idx = 0; input_idx < input_counts[consumer_id]; ++input_idx) {
       EdgeRef input = module.node_inputs(consumer_id)[input_idx];
+      if (consumer_kind == NodeKind::kInstance && input.node_id == kInvalidNodeId) {
+        continue;
+      }
       assert(input.node_id != kInvalidNodeId);
       const NodeKind source_kind = module.node_kind(input.node_id);
       if (has_fixed_outputs(source_kind) && !has_fixed_inputs(consumer_kind)) {
