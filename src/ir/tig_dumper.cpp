@@ -215,7 +215,29 @@ void TigDumper::emit_module(ModuleId module_id, const Module &module, std::ostre
   emit_instances(module, os);
   emit_combinational(module, os);
   emit_sequential(module, os);
+  emit_output_binds(module, os);
   emit_module_footer(os);
+}
+
+void TigDumper::emit_output_binds(const Module &module, std::ostream &os) const {
+  size_t port = 0;
+  for (NodeId node_id = 0; node_id < module.size(); ++node_id) {
+    if (module.node_kind(node_id) != Module::NodeKind::kPo) {
+      continue;
+    }
+    const auto &port_name = module.output_ports.name(port++);
+    const auto &inputs = module.node_inputs(node_id);
+    assert(inputs.size() == 1);
+    const auto &input_ref = inputs.front();
+    if (input_ref.node_id == kInvalidNodeId) {
+      continue;
+    }
+    const auto &source_name = module.node_output_name(input_ref.node_id, input_ref.port_idx);
+    if (!source_name.empty() && source_name != port_name) {
+      os << "  assign " << port_name << " = " << source_name << ";\n";
+    }
+  }
+  assert(port == module.output_ports.size());
 }
 
 void TigDumper::emit_module_header(const Module &module, std::ostream &os) {
