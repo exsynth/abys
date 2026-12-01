@@ -1,7 +1,5 @@
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -13,16 +11,7 @@
 #include "abys/liberty/library.h"
 #include "abys/liberty/parser.h"
 #include "abys/mapping/library.h"
-
-namespace {
-
-std::string read_file(const std::filesystem::path &path) {
-  std::ifstream file(path);
-  REQUIRE(file.is_open());
-  return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-}
-
-} // namespace
+#include "utils.h"
 
 TEST_CASE("construct mapping libraries from Liberty fixtures", "[mapping]") {
   const std::filesystem::path fixture_root = ABYS_LIBRARY_FIXTURE_DIR;
@@ -39,7 +28,8 @@ TEST_CASE("construct mapping libraries from Liberty fixtures", "[mapping]") {
     DYNAMIC_SECTION(input_path.parent_path().lexically_relative(fixture_root).string()) {
       std::ostringstream diagnostic_output;
       abys::Diagnostics diagnostics(diagnostic_output);
-      auto ast = abys::liberty::parse(read_file(input_path), diagnostics, input_path.string());
+      auto ast =
+          abys::liberty::parse(abys::test::read_file(input_path), diagnostics, input_path.string());
       REQUIRE(ast.has_value());
       auto liberty_library =
           abys::liberty::build_cell_library(std::move(*ast), diagnostics, input_path.string());
@@ -50,7 +40,8 @@ TEST_CASE("construct mapping libraries from Liberty fixtures", "[mapping]") {
 
       std::ostringstream output;
       library.write_genlib(output);
-      const std::string expected = read_file(input_path.parent_path() / "expected.genlib");
+      const std::string expected =
+          abys::test::read_file(input_path.parent_path() / "expected.genlib");
       const size_t genlib_begin = expected.find("GATE ");
       REQUIRE(genlib_begin != std::string::npos);
       CHECK(output.str() == expected.substr(genlib_begin));

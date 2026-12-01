@@ -1,7 +1,5 @@
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -12,6 +10,7 @@
 #include "abys/infra/naming.h"
 #include "abys/ir/tig_dumper.h"
 #include "abys/ir/tig_transformer.h"
+#include "utils.h"
 
 TEST_CASE("blast interfaces and fixed accesses", "[transform]") {
   const std::filesystem::path fixture_root = ABYS_BLAST_FIXTURE_DIR;
@@ -25,10 +24,7 @@ TEST_CASE("blast interfaces and fixed accesses", "[transform]") {
 
   for (const auto &fixture_dir : fixture_dirs) {
     DYNAMIC_SECTION(fixture_dir.lexically_relative(fixture_root).string()) {
-      std::ifstream input_file(fixture_dir / "input.sv");
-      REQUIRE(input_file.is_open());
-      const std::string source{std::istreambuf_iterator<char>(input_file),
-                               std::istreambuf_iterator<char>()};
+      const std::string source = abys::test::read_file(fixture_dir / "input.sv");
 
       std::ostringstream diagnostic_output;
       abys::Diagnostics diagnostics(diagnostic_output);
@@ -41,10 +37,7 @@ TEST_CASE("blast interfaces and fixed accesses", "[transform]") {
 
       std::ostringstream output;
       abys::ir::TigDumper(result.design, diagnostics, naming).dump(output);
-      std::ifstream expected_file(fixture_dir / "expected.sv");
-      REQUIRE(expected_file.is_open());
-      const std::string expected{std::istreambuf_iterator<char>(expected_file),
-                                 std::istreambuf_iterator<char>()};
+      const std::string expected = abys::test::read_file(fixture_dir / "expected.sv");
       CHECK(output.str() == expected);
     }
   }

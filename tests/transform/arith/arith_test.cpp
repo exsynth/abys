@@ -1,10 +1,10 @@
+#include <algorithm>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <memory>
 #include <sstream>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "catch_amalgamated.hpp"
 
@@ -15,21 +15,22 @@
 #include "abys/liberty/library.h"
 #include "abys/liberty/parser.h"
 #include "abys/mapping/library.h"
+#include "utils.h"
 
 TEST_CASE("map arithmetic logic", "[transform]") {
   const std::filesystem::path fixture_root = ABYS_ARITH_FIXTURE_DIR;
+  std::vector<std::filesystem::path> fixture_dirs;
   for (const auto &entry : std::filesystem::recursive_directory_iterator(fixture_root)) {
-    if (!entry.is_regular_file() || entry.path().filename() != "input.sv") {
-      continue;
+    if (entry.is_regular_file() && entry.path().filename() == "input.sv") {
+      fixture_dirs.push_back(entry.path().parent_path());
     }
-    const auto fixture_dir = entry.path().parent_path();
+  }
+  std::ranges::sort(fixture_dirs);
+
+  for (const auto &fixture_dir : fixture_dirs) {
     DYNAMIC_SECTION(fixture_dir.lexically_relative(fixture_root).string()) {
-      std::ifstream source_file(entry.path());
-      std::ifstream library_file(fixture_dir / "library.lib");
-      REQUIRE(source_file.is_open());
-      REQUIRE(library_file.is_open());
-      const std::string source{std::istreambuf_iterator<char>(source_file), {}};
-      const std::string library_source{std::istreambuf_iterator<char>(library_file), {}};
+      const std::string source = abys::test::read_file(fixture_dir / "input.sv");
+      const std::string library_source = abys::test::read_file(fixture_dir / "library.lib");
 
       std::ostringstream diagnostic_output;
       abys::Diagnostics diagnostics(diagnostic_output);
@@ -50,9 +51,7 @@ TEST_CASE("map arithmetic logic", "[transform]") {
 
       std::ostringstream output;
       abys::ir::TigDumper(result.design, diagnostics, naming).dump(output);
-      std::ifstream expected_file(fixture_dir / "expected.sv");
-      REQUIRE(expected_file.is_open());
-      const std::string expected{std::istreambuf_iterator<char>(expected_file), {}};
+      const std::string expected = abys::test::read_file(fixture_dir / "expected.sv");
       CHECK(output.str() == expected);
     }
   }

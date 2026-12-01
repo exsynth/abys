@@ -1,7 +1,5 @@
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -10,16 +8,7 @@
 #include "catch_amalgamated.hpp"
 
 #include "frontend/lower_sv.h"
-
-namespace {
-
-std::string read_file(const std::filesystem::path &path) {
-  std::ifstream file(path);
-  REQUIRE(file.is_open());
-  return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-}
-
-} // namespace
+#include "utils.h"
 
 TEST_CASE("lower SystemVerilog to the expected TIG dump", "[frontend]") {
   std::vector<std::filesystem::path> tests;
@@ -35,11 +24,12 @@ TEST_CASE("lower SystemVerilog to the expected TIG dump", "[frontend]") {
     DYNAMIC_SECTION(test.filename().string()) {
       const auto input_path = test / "input.sv";
       const auto diagnostics_path = test / "diagnostics.txt";
-      const auto expected_diagnostics =
-          std::filesystem::exists(diagnostics_path) ? read_file(diagnostics_path) : std::string();
-      const auto output = abys::test::lower_and_dump(read_file(input_path), input_path.string(),
-                                                     expected_diagnostics);
-      CHECK(output == read_file(test / "expected.sv"));
+      const auto expected_diagnostics = std::filesystem::exists(diagnostics_path)
+                                            ? abys::test::read_file(diagnostics_path)
+                                            : std::string();
+      const auto output = abys::test::lower_and_dump(abys::test::read_file(input_path),
+                                                     input_path.string(), expected_diagnostics);
+      CHECK(output == abys::test::read_file(test / "expected.sv"));
     }
   }
 }

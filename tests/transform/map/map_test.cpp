@@ -1,7 +1,5 @@
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -17,16 +15,13 @@
 #include "abys/liberty/library.h"
 #include "abys/liberty/parser.h"
 #include "abys/mapping/library.h"
+#include "utils.h"
 
 namespace {
 
 void check_fixture(const std::filesystem::path &fixture_dir) {
-  std::ifstream source_file(fixture_dir / "input.sv");
-  std::ifstream library_file(fixture_dir / "library.lib");
-  REQUIRE(source_file.is_open());
-  REQUIRE(library_file.is_open());
-  const std::string source{std::istreambuf_iterator<char>(source_file), {}};
-  const std::string library_source{std::istreambuf_iterator<char>(library_file), {}};
+  const std::string source = abys::test::read_file(fixture_dir / "input.sv");
+  const std::string library_source = abys::test::read_file(fixture_dir / "library.lib");
 
   std::ostringstream diagnostic_output;
   abys::Diagnostics diagnostics(diagnostic_output);
@@ -48,9 +43,7 @@ void check_fixture(const std::filesystem::path &fixture_dir) {
 
   std::ostringstream output;
   abys::ir::TigDumper(result.design, diagnostics, naming).dump(output);
-  std::ifstream expected_file(fixture_dir / "expected.sv");
-  REQUIRE(expected_file.is_open());
-  const std::string expected{std::istreambuf_iterator<char>(expected_file), {}};
+  const std::string expected = abys::test::read_file(fixture_dir / "expected.sv");
   CHECK(output.str() == expected);
 
   const auto bus_expected_path = fixture_dir / "expected_bus.sv";
@@ -64,9 +57,7 @@ void check_fixture(const std::filesystem::path &fixture_dir) {
 
     std::ostringstream bus_output;
     abys::ir::TigDumper(bus_result.design, diagnostics, naming).dump(bus_output);
-    std::ifstream bus_expected_file(bus_expected_path);
-    REQUIRE(bus_expected_file.is_open());
-    const std::string bus_expected{std::istreambuf_iterator<char>(bus_expected_file), {}};
+    const std::string bus_expected = abys::test::read_file(bus_expected_path);
     CHECK(bus_output.str() == bus_expected);
   }
 }
