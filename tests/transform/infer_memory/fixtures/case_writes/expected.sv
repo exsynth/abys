@@ -13,14 +13,28 @@ module top (
   logic [1:0] abys_transformer_tmp3;
   logic abys_transformer_tmp4;
   logic [7:0] abys_transformer_tmp5;
+  logic [1:0] abys_transformer_tmp6;
+  logic abys_transformer_tmp7;
+  logic [7:0] abys_transformer_tmp8;
 
 
   always @(*)   begin
     logic abys_dumper_tmp7;
+    logic abys_dumper_tmp9;
+    logic abys_dumper_tmp11;
+    logic abys_dumper_tmp12;
+    logic [7:0] abys_dumper_tmp13;
     abys_dumper_tmp7 = (command == 2'b0);
+    abys_dumper_tmp9 = (!abys_dumper_tmp7);
+    abys_dumper_tmp11 = (command == 2'b1);
+    abys_dumper_tmp12 = (abys_dumper_tmp9 & abys_dumper_tmp11);
+    abys_dumper_tmp13 = (~write_data);
     abys_transformer_tmp3 = write_index;
     abys_transformer_tmp4 = abys_dumper_tmp7;
     abys_transformer_tmp5 = write_data;
+    abys_transformer_tmp6 = write_index;
+    abys_transformer_tmp7 = abys_dumper_tmp12;
+    abys_transformer_tmp8 = abys_dumper_tmp13;
   end
   always @(*)   begin
     read_data = abys_transformer_tmp2;
@@ -33,6 +47,9 @@ module top (
   always @(posedge clk) begin
     if (abys_transformer_tmp4) begin
       memory[abys_transformer_tmp3] <= abys_transformer_tmp5;
+    end
+    if (abys_transformer_tmp7) begin
+      memory[abys_transformer_tmp6] <= abys_transformer_tmp8;
     end
   end
 endmodule

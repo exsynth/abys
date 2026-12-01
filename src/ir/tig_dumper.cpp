@@ -689,6 +689,14 @@ void TigDumper::emit_sequential(const Module &module, std::ostream &os) const {
       }
       return;
     }
+    if (module.node_kind(data_node_id) == Module::NodeKind::kMultiDriver) {
+      assert(data_ref.port_idx == 0);
+      for (const auto &write : module.node_inputs(data_node_id)) {
+        assert(module.node_kind(write.node_id) == Module::NodeKind::kMemoryWrite);
+        self(self, lhs, write, indent, assumptions, is_nonblocking, is_merge);
+      }
+      return;
+    }
     assert(module.node_kind(data_node_id) == Module::NodeKind::kEdgeMultiDriver);
     assert(data_ref.port_idx == 0);
     for (size_t input = 0; input < module.node_inputs(data_node_id).size(); ++input) {

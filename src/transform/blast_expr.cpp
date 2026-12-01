@@ -128,11 +128,16 @@ void TigTransformer::blast_expr_graph(Tig::Module &module, NodeId node_id,
                   graph.outer_sign(expr_operands.front()) ? operand.back() : ExprGraph::constant_0);
       break;
     }
-    case ExprGraph::Op::kReverse:
+    case ExprGraph::Op::kReverse: {
       assert(expr_operands.size() == 1);
-      bits.assign(blasted_ids[expr_operands.front()].rbegin(),
-                  blasted_ids[expr_operands.front()].rend());
+      const auto &operand = blasted_ids[expr_operands.front()];
+      const SignalWidth element_width = shape ? width / shape->unpacked_dims.front() : 1;
+      assert(element_width > 0 && operand.size() == width);
+      for (SignalWidth end = width; end > 0; end -= element_width) {
+        bits.insert(bits.end(), operand.begin() + (end - element_width), operand.begin() + end);
+      }
       break;
+    }
     case ExprGraph::Op::kMux:
     case ExprGraph::Op::kUnpackedMux: {
       assert(expr_operands.size() == 3);

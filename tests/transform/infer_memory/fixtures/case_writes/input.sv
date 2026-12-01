@@ -11,6 +11,7 @@ module top(
   always_ff @(posedge clk) begin
     case (command)
       2'd0: memory[write_index] <= write_data;
+      2'd1: memory[write_index] <= ~write_data;
       default: ;
     endcase
   end
