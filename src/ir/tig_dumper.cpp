@@ -13,6 +13,18 @@
 namespace abys::ir {
 namespace {
 
+std::string format_memory_extent(const Tig::Module &module, EdgeRef ref, Diagnostics &diagnostics) {
+  if (module.node_kind(ref.node_id) == Tig::Module::NodeKind::kConstant) {
+    return module.node_constant_value(ref.node_id);
+  }
+  ExprGraph graph = module.node_expr_graph(ref.node_id);
+  ExprBuilder builder(graph, diagnostics);
+  const auto extent =
+      builder.try_evaluate(module.node_output_expr_ids(ref.node_id).at(ref.port_idx));
+  assert(extent.has_value());
+  return std::to_string(*extent);
+}
+
 std::string format_and_expr(const boop::AndNetwork &network, int id,
                             const std::vector<std::string> &inputs,
                             const std::vector<SignalWidth> &input_widths, SignalWidth width) {
@@ -367,9 +379,10 @@ void TigDumper::emit_combinational(const Module &module, std::ostream &os) const
       std::vector<std::string> lhs_names;
       std::vector<ExprId> expr_ids;
       for (size_t i = 0; i < module.node_output_count(node_id); ++i) {
-        if (!module.node_output_name(node_id, i).empty()) {
+        const auto root = module.node_output_expr_ids(node_id)[i];
+        if (root != kInvalidExprId && !module.node_output_name(node_id, i).empty()) {
           lhs_names.push_back(module.node_output_name(node_id, i));
-          expr_ids.push_back(module.node_output_expr_ids(node_id)[i]);
+          expr_ids.push_back(root);
         }
       }
       if (lhs_names.empty()) {
@@ -575,13 +588,7 @@ void TigDumper::emit_combinational(const Module &module, std::ostream &os) const
         assert(!index.empty());
         access += "[" + index;
         if (module.node_memory_range_flags(node_id)[dimension]) {
-          const auto extent_node_id = extent_ref.node_id;
-          ExprGraph extent_graph = module.node_expr_graph(extent_node_id);
-          ExprBuilder extent_builder(extent_graph, diagnostics_);
-          const auto extent = extent_builder.try_evaluate(
-              module.node_output_expr_ids(extent_node_id).at(extent_ref.port_idx));
-          assert(extent.has_value());
-          access += " +: " + std::to_string(*extent);
+          access += " +: " + format_memory_extent(module, extent_ref, diagnostics_);
         }
         access += "]";
       }
@@ -607,12 +614,18 @@ void TigDumper::emit_sequential(const Module &module, std::ostream &os) const {
       return "posedge";
     }
   };
-  std::map<NodeId, std::string> joined_edge_states;
+  std::map<std::pair<NodeId, PortIndex>, std::string> joined_edge_states;
   for (NodeId node_id = 0; node_id < module.size(); ++node_id) {
-    if (module.node_kind(node_id) == Module::NodeKind::kJoin) {
-      for (const auto &input : module.node_inputs(node_id)) {
-        assert(input.port_idx == 0);
-        joined_edge_states[input.node_id] = module.node_output_name(node_id, 0);
+    if (module.node_kind(node_id) != Module::NodeKind::kJoin) {
+      continue;
+    }
+    const auto output_count = module.node_output_count(node_id);
+    const auto &inputs = module.node_inputs(node_id);
+    for (size_t index = 0; index < inputs.size(); ++index) {
+      const auto input = inputs[index];
+      if (input.node_id != kInvalidNodeId) {
+        joined_edge_states[{input.node_id, input.port_idx}] =
+            module.node_output_name(node_id, index % output_count);
       }
     }
   }
@@ -661,16 +674,10 @@ void TigDumper::emit_sequential(const Module &module, std::ostream &os) const {
         const std::string &index = module.node_output_name(index_ref.node_id, index_ref.port_idx);
         assert(!index.empty());
         selected_lhs += "[" + index;
-        const auto &extent_ref = module.node_inputs(data_node_id).at(input + 1);
-        const auto extent_node_id = extent_ref.node_id;
-        ExprGraph extent_graph = module.node_expr_graph(extent_node_id);
-        ExprBuilder extent_builder(extent_graph, diagnostics_);
-        const auto extent = extent_builder.try_evaluate(
-            module.node_output_expr_ids(extent_node_id).at(extent_ref.port_idx));
-        assert(extent.has_value());
         const size_t dimension = (input - 2) / 2;
         if (module.node_memory_range_flags(data_node_id)[dimension]) {
-          selected_lhs += " +: " + std::to_string(*extent);
+          const auto &extent_ref = module.node_inputs(data_node_id).at(input + 1);
+          selected_lhs += " +: " + format_memory_extent(module, extent_ref, diagnostics_);
         }
         selected_lhs += "]";
       }
@@ -689,7 +696,7 @@ void TigDumper::emit_sequential(const Module &module, std::ostream &os) const {
       }
       return;
     }
-    if (module.node_kind(data_node_id) == Module::NodeKind::kMultiDriver) {
+    if (module.node_kind(data_node_id) == Module::NodeKind::kMemoryWriteGroup) {
       assert(data_ref.port_idx == 0);
       for (const auto &write : module.node_inputs(data_node_id)) {
         assert(module.node_kind(write.node_id) == Module::NodeKind::kMemoryWrite);
@@ -707,7 +714,8 @@ void TigDumper::emit_sequential(const Module &module, std::ostream &os) const {
   };
   for (NodeId state_id = 0; state_id < module.size(); ++state_id) {
     if (module.node_kind(state_id) != Module::NodeKind::kFf &&
-        module.node_kind(state_id) != Module::NodeKind::kMemory) {
+        module.node_kind(state_id) != Module::NodeKind::kMemory &&
+        module.node_kind(state_id) != Module::NodeKind::kRam) {
       continue;
     }
     assert(module.node_inputs(state_id).size() == module.node_output_count(state_id) + 1 ||
@@ -723,15 +731,18 @@ void TigDumper::emit_sequential(const Module &module, std::ostream &os) const {
       rst_name = module.node_output_name(rst_node_id, rst_ref.port_idx);
     }
     for (PortIndex output = 0; output < module.node_output_count(state_id); ++output) {
+      const auto &data_ref = module.node_inputs(state_id)[output];
+      if (data_ref.node_id == kInvalidNodeId) {
+        continue;
+      }
       std::string lhs_name = module.node_output_name(state_id, output);
       if (lhs_name.empty()) {
-        auto it = joined_edge_states.find(state_id);
+        const auto it = joined_edge_states.find({state_id, output});
         if (it != joined_edge_states.end()) {
           lhs_name = it->second;
         }
       }
       assert(!lhs_name.empty());
-      const auto &data_ref = module.node_inputs(state_id)[output];
       // TODO: handle both-edge events
       os << "  always @(" << edge_to_string(module.node_clock_kind(state_id)) << " " << clk_name;
       if (!rst_name.empty()) {

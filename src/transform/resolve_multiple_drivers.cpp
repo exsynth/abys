@@ -64,8 +64,10 @@ bool TigTransformer::collect_loop_terminals(Tig::Module &module, std::span<EdgeR
   case NodeKind::kFlatten:
   case NodeKind::kFold:
   case NodeKind::kMemory:
+  case NodeKind::kRam:
   case NodeKind::kMemoryRead:
   case NodeKind::kMemoryWrite:
+  case NodeKind::kMemoryWriteGroup:
     return false;
   default:
     terminals.push_back(input);

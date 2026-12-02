@@ -105,9 +105,9 @@ ModuleId &Tig::Module::node_module_id(NodeId id) {
 }
 
 const EdgeKind &Tig::Module::node_clock_kind(NodeId id) const {
-  assert(node_kind(id) == NodeKind::kFf || node_kind(id) == NodeKind::kMemory);
-  return node_kind(id) == NodeKind::kFf ? ff_clock_edges_[node_kind_indices_[id]]
-                                        : memory_clock_edges_[node_kind_indices_[id]];
+  assert(node_kind(id) == NodeKind::kFf || node_kind(id) == NodeKind::kMemory ||
+         node_kind(id) == NodeKind::kRam);
+  return clock_edges_[node_kind_indices_[id]];
 }
 
 EdgeKind &Tig::Module::node_clock_kind(NodeId id) {
@@ -115,9 +115,9 @@ EdgeKind &Tig::Module::node_clock_kind(NodeId id) {
 }
 
 const EdgeKind &Tig::Module::node_reset_kind(NodeId id) const {
-  assert(node_kind(id) == NodeKind::kFf || node_kind(id) == NodeKind::kMemory);
-  return node_kind(id) == NodeKind::kFf ? ff_reset_edges_[node_kind_indices_[id]]
-                                        : memory_reset_edges_[node_kind_indices_[id]];
+  assert(node_kind(id) == NodeKind::kFf || node_kind(id) == NodeKind::kMemory ||
+         node_kind(id) == NodeKind::kRam);
+  return reset_edges_[node_kind_indices_[id]];
 }
 
 EdgeKind &Tig::Module::node_reset_kind(NodeId id) {
@@ -210,6 +210,10 @@ void Tig::Module::set_node_kind(NodeId id, NodeKind kind) {
   if (kind == old_kind) {
     return;
   }
+  if (old_kind == NodeKind::kMemory && (kind == NodeKind::kRam || kind == NodeKind::kFf)) {
+    node_kinds_[id] = kind;
+    return;
+  }
   const auto index = allocate_payload(kind);
   const auto old_index = node_kind_indices_[id];
   switch (old_kind) {
@@ -244,13 +248,11 @@ Tig::Module::KindIndex Tig::Module::allocate_payload(NodeKind kind) {
     instance_module_ids_.push_back(kInvalidModuleId);
     break;
   case NodeKind::kFf:
-    ff_clock_edges_.push_back(EdgeKind::kNone);
-    ff_reset_edges_.push_back(EdgeKind::kNone);
-    break;
   case NodeKind::kMemory:
-    memory_clock_edges_.push_back(EdgeKind::kNone);
-    memory_reset_edges_.push_back(EdgeKind::kNone);
-    break;
+  case NodeKind::kRam:
+    clock_edges_.push_back(EdgeKind::kNone);
+    reset_edges_.push_back(EdgeKind::kNone);
+    return static_cast<KindIndex>(clock_edges_.size() - 1);
   case NodeKind::kOp:
     op_graphs_.emplace_back();
     op_input_expr_ids_.emplace_back();

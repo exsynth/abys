@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstddef>
 #include <limits>
+#include <ranges>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -21,6 +22,7 @@ void TigTransformer::blast_expr_graph(Tig::Module &module, NodeId node_id,
   ExprBuilder builder(module.node_expr_graph(node_id), diagnostics_);
   std::vector<ExprId> word_outputs(expr_count, kInvalidExprId);
   std::vector<bool> propagate_unpacked_assign(expr_count, false);
+  std::vector<bool> static_unpacked_writes(expr_count, false);
   const auto constant_bit = [](char digit) {
     switch (digit) {
     case '0':
@@ -274,6 +276,7 @@ void TigTransformer::blast_expr_graph(Tig::Module &module, NodeId node_id,
         blast_word_output(id, expr_operands, width, bits);
         break;
       }
+      static_unpacked_writes[id] = !propagate_unpacked_assign[next] || static_unpacked_writes[next];
       for (SignalWidth element = 0; element < extent; ++element) {
         const bool selected =
             *static_index >= 0 && static_cast<SignalWidth>(*static_index) == element;
@@ -302,6 +305,7 @@ void TigTransformer::blast_expr_graph(Tig::Module &module, NodeId node_id,
         blast_word_output(id, expr_operands, width, bits);
         break;
       }
+      static_unpacked_writes[id] = !propagate_unpacked_assign[next] || static_unpacked_writes[next];
       for (SignalWidth destination = 0; destination < extent; ++destination) {
         for (SignalWidth bit = 0; bit < element_width; ++bit) {
           ExprId selected = kInvalidExprId;
@@ -323,6 +327,28 @@ void TigTransformer::blast_expr_graph(Tig::Module &module, NodeId node_id,
     }
     case ExprGraph::Op::kSequence: {
       assert(!expr_operands.empty());
+      const auto updates = expr_operands | std::views::drop(1);
+      if (std::ranges::all_of(updates, [&](ExprId update) {
+            return update != kInvalidExprId && static_unpacked_writes[update];
+          })) {
+        const auto base = expr_operands.front();
+        if (base == kInvalidExprId) {
+          bits.resize(width, kInvalidExprId);
+          propagate_unpacked_assign[id] = true;
+        } else {
+          bits = blasted_ids[base];
+        }
+        assert(bits.size() == width);
+        for (ExprId update : updates) {
+          assert(blasted_ids[update].size() == width);
+          for (SignalWidth bit = 0; bit < width; ++bit) {
+            if (blasted_ids[update][bit] != kInvalidExprId) {
+              bits[bit] = blasted_ids[update][bit];
+            }
+          }
+        }
+        break;
+      }
       blast_word_output(id, expr_operands, width, bits);
       if (expr_operands.front() == kInvalidExprId) {
         propagate_unpacked_assign[id] = std::ranges::any_of(

@@ -172,10 +172,13 @@ bool TigTransformer::create_memory_reads(Tig::Module &module, NodeId op_id, Expr
         const auto input = module.node_inputs(op_id)[port];
         const auto source_id = input.node_id;
         const bool extends_read = module.node_kind(source_id) == Tig::Module::NodeKind::kMemoryRead;
-        if (!extends_read && module.node_kind(source_id) != Tig::Module::NodeKind::kMemory &&
+        const auto is_memory = [&](NodeId node) {
+          return module.node_kind(node) == Tig::Module::NodeKind::kMemory ||
+                 module.node_kind(node) == Tig::Module::NodeKind::kRam;
+        };
+        if (!extends_read && !is_memory(source_id) &&
             (module.node_kind(source_id) != Tig::Module::NodeKind::kJoin ||
-             module.node_kind(module.node_inputs(source_id).front().node_id) !=
-                 Tig::Module::NodeKind::kMemory)) {
+             !is_memory(module.node_inputs(source_id).front().node_id))) {
           continue;
         }
         std::vector<EdgeRef> region_refs;
@@ -301,26 +304,11 @@ void TigTransformer::infer_memory() {
       if (module.node_kind(memory_id) != Tig::Module::NodeKind::kMemory) {
         continue;
       }
-      auto update = module.node_inputs(memory_id).at(0);
-      auto update_kind = module.node_kind(update.node_id);
-      if (update_kind == Tig::Module::NodeKind::kMemoryWrite) {
-        continue;
-      }
-      const bool has_multi_driver = update_kind == Tig::Module::NodeKind::kMultiDriver;
-      if (has_multi_driver) {
-        bool already_inferred = !module.node_inputs(update.node_id).empty();
-        for (const auto &source : module.node_inputs(update.node_id)) {
-          if (module.node_kind(source.node_id) != Tig::Module::NodeKind::kMemoryWrite) {
-            already_inferred = false;
-            break;
-          }
-        }
-        if (already_inferred) {
-          continue;
-        }
-      }
+      const auto update = module.node_inputs(memory_id).at(0);
       const std::vector<EdgeRef> sources =
-          has_multi_driver ? module.node_inputs(update.node_id) : std::vector<EdgeRef>{update};
+          module.node_kind(update.node_id) == Tig::Module::NodeKind::kEdgeMultiDriver
+              ? module.node_inputs(update.node_id)
+              : std::vector<EdgeRef>{update};
       std::vector<EdgeRef> writes;
       for (auto source : sources) {
         const auto op_id = source.node_id;
@@ -332,19 +320,16 @@ void TigTransformer::infer_memory() {
         modified_ops[source.node_id] = true;
       }
       assert(!writes.empty());
+      module.set_node_kind(memory_id, Tig::Module::NodeKind::kRam);
       if (writes.size() == 1) {
         module.node_inputs(memory_id)[0] = writes.front();
-      } else if (has_multi_driver) {
-        module.node_inputs(update.node_id) = std::move(writes);
       } else {
-        const NodeId driver_id = module.append_node(Tig::Module::NodeKind::kMultiDriver);
-        module.node_inputs(driver_id) = std::move(writes);
-        module.append_node_output(driver_id,
-                                  module.node_output_name(update.node_id, update.port_idx),
-                                  module.node_output_outer_dim(update.node_id, update.port_idx),
-                                  module.node_output_outer_sign(update.node_id, update.port_idx));
-        module.node_output_combs(driver_id).push_back(false);
-        module.node_inputs(memory_id)[0] = {driver_id, 0};
+        const NodeId group_id = module.append_node(Tig::Module::NodeKind::kMemoryWriteGroup);
+        module.node_inputs(group_id) = std::move(writes);
+        module.append_node_output(group_id, "", module.node_output_outer_dim(memory_id, 0),
+                                  module.node_output_outer_sign(memory_id, 0));
+        module.node_output_combs(group_id).push_back(false);
+        module.node_inputs(memory_id)[0] = {group_id, 0};
       }
     }
 

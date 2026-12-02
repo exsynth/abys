@@ -26,9 +26,10 @@ bool TigTransformer::has_fixed_inputs(Tig::Module::NodeKind kind) {
   case NodeKind::kPi:
   case NodeKind::kPo:
   case NodeKind::kInstance:
-  case NodeKind::kMemory:
+  case NodeKind::kRam:
   case NodeKind::kMemoryRead:
   case NodeKind::kMemoryWrite:
+  case NodeKind::kMemoryWriteGroup:
   case NodeKind::kAndNetwork:
   case NodeKind::kBoundNetwork:
   case NodeKind::kMacro:
@@ -46,9 +47,10 @@ bool TigTransformer::has_fixed_outputs(Tig::Module::NodeKind kind) {
   case NodeKind::kPi:
   case NodeKind::kPo:
   case NodeKind::kInstance:
-  case NodeKind::kMemory:
+  case NodeKind::kRam:
   case NodeKind::kMemoryRead:
   case NodeKind::kMemoryWrite:
+  case NodeKind::kMemoryWriteGroup:
   case NodeKind::kAndNetwork:
   case NodeKind::kBoundNetwork:
   case NodeKind::kMacro:
@@ -85,7 +87,18 @@ std::optional<UnpackedShape> TigTransformer::get_output_shape(const Tig::Module 
       }
     }
   }
-  return shape ? std::optional<UnpackedShape>(*shape) : std::nullopt;
+  if (shape) {
+    return *shape;
+  }
+  const auto kind = module.node_kind(node_id);
+  if (kind == NodeKind::kEdgeMultiDriver || kind == NodeKind::kJoin || kind == NodeKind::kFf) {
+    const auto &inputs = module.node_inputs(node_id);
+    if (port_idx < inputs.size() && inputs[port_idx].node_id != kInvalidNodeId) {
+      const auto input = inputs[port_idx];
+      return get_output_shape(module, input.node_id, input.port_idx);
+    }
+  }
+  return std::nullopt;
 }
 
 EdgeRef TigTransformer::insert_flatten(Tig::Module &module, EdgeRef input,
@@ -204,6 +217,14 @@ void TigTransformer::insert_fixed_interfaces(Tig::Module &module) {
 void TigTransformer::split_outputs(Tig::Module &module, PortMaps &port_maps) {
   using NodeKind = Tig::Module::NodeKind;
   const size_t node_count = module.size();
+  std::vector<std::vector<std::optional<UnpackedShape>>> shapes(node_count);
+  for (NodeId node_id = 0; node_id < node_count; ++node_id) {
+    if (!has_fixed_outputs(module.node_kind(node_id))) {
+      for (PortIndex port = 0; port < module.node_output_count(node_id); ++port) {
+        shapes[node_id].push_back(get_output_shape(module, node_id, port));
+      }
+    }
+  }
   for (NodeId node_id = 0; node_id < node_count; ++node_id) {
     const bool is_op = module.node_kind(node_id) == NodeKind::kOp;
     if (has_fixed_outputs(module.node_kind(node_id))) {
@@ -242,10 +263,7 @@ void TigTransformer::split_outputs(Tig::Module &module, PortMaps &port_maps) {
       const auto &old_name = module.node_output_name(node_id, old_port);
       const auto old_outer_dim = module.node_output_outer_dim(node_id, old_port);
       const ExprId root = is_op ? module.node_output_expr_ids(node_id)[old_port] : kInvalidExprId;
-      const auto shape =
-          is_op
-              ? (root == kInvalidExprId ? std::nullopt : get_unpacked_shape(module, node_id, root))
-              : get_output_shape(module, node_id, old_port);
+      const auto &shape = shapes[node_id][old_port];
       auto &mapping = node_port_maps[old_port];
       mapping.resize(shape ? shape->flattened_width() : old_outer_dim);
 
@@ -383,6 +401,17 @@ void TigTransformer::blast_non_op_nodes(Tig::Module &module, const PortMaps &por
     }
   };
 
+  const auto remap_input = [&](EdgeRef input) {
+    if (input.node_id != kInvalidNodeId) {
+      const auto &mapping = port_maps.at(input.node_id).at(input.port_idx);
+      if (!mapping.empty()) {
+        assert(mapping.size() == 1);
+        input.port_idx = mapping.front();
+      }
+    }
+    return input;
+  };
+
   for (NodeId node_id = 0; node_id < module.size(); ++node_id) {
     size_t data_input_count = 0;
     switch (module.node_kind(node_id)) {
@@ -404,6 +433,11 @@ void TigTransformer::blast_non_op_nodes(Tig::Module &module, const PortMaps &por
       data_input_count = module.node_inputs(node_id).size();
       break;
     default:
+      if (has_fixed_inputs(module.node_kind(node_id))) {
+        for (auto &input : module.node_inputs(node_id)) {
+          input = remap_input(input);
+        }
+      }
       continue;
     }
 
@@ -412,8 +446,9 @@ void TigTransformer::blast_non_op_nodes(Tig::Module &module, const PortMaps &por
     for (size_t input = 0; input < data_input_count; ++input) {
       append_bits(module.node_inputs(node_id), old_inputs[input]);
     }
-    module.node_inputs(node_id).insert(module.node_inputs(node_id).end(),
-                                       old_inputs.begin() + data_input_count, old_inputs.end());
+    for (size_t input = data_input_count; input < old_inputs.size(); ++input) {
+      module.node_inputs(node_id).push_back(remap_input(old_inputs[input]));
+    }
   }
 }
 
@@ -457,6 +492,11 @@ void TigTransformer::remove_buffers(Tig::Module &module) {
 
 void TigTransformer::blast() {
   for (auto &module : design_.modules) {
+    for (NodeId id = 0; id < module.size(); ++id) {
+      if (module.node_kind(id) == Tig::Module::NodeKind::kMemory) {
+        module.set_node_kind(id, Tig::Module::NodeKind::kFf);
+      }
+    }
     insert_fixed_interfaces(module);
 
     PortMaps port_maps(module.size());

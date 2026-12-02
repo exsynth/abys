@@ -50,10 +50,11 @@ public:
     // Sequential logic.
     kFf,
     kLatch,
-    // Memories and their access ports.
     kMemory,
+    kRam,
     kMemoryRead,
     kMemoryWrite,
+    kMemoryWriteGroup,
     // Fixed-interface adapters.
     kFlatten,
     kFold,
@@ -103,7 +104,7 @@ public:
   const ModuleId &node_module_id(NodeId id) const;
   ModuleId &node_module_id(NodeId id);
 
-  // Clock and reset edge kinds for kFf and kMemory.
+  // Clock and reset edge kinds for kFf, kMemory, and kRam.
   const EdgeKind &node_clock_kind(NodeId id) const;
   EdgeKind &node_clock_kind(NodeId id);
   const EdgeKind &node_reset_kind(NodeId id) const;
@@ -163,11 +164,9 @@ private:
   std::vector<std::string> instance_names_;
   std::vector<ModuleId> instance_module_ids_;
 
-  // kFf and kMemory payloads.
-  std::vector<EdgeKind> ff_clock_edges_;
-  std::vector<EdgeKind> ff_reset_edges_;
-  std::vector<EdgeKind> memory_clock_edges_;
-  std::vector<EdgeKind> memory_reset_edges_;
+  // kFf, kMemory, and kRam payloads.
+  std::vector<EdgeKind> clock_edges_;
+  std::vector<EdgeKind> reset_edges_;
 
   // kOp payload.
   std::vector<ExprGraph> op_graphs_;
