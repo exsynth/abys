@@ -235,7 +235,8 @@ void StmtBuilder::merge_conditional(ExprId cond_id) {
     assert(new_id != kInvalidExprId);
     if (is_sequence) {
       ExprId current_id = fallback_value(name);
-      new_id = expr_builder.create_sequence(current_id, new_id, then_id);
+      new_id =
+          expr_builder.create_sequence(current_id, new_id, expr_builder.unpacked_shape_id(then_id));
     }
     transfer_output(then_ctx, i, new_id);
   }
@@ -253,7 +254,8 @@ void StmtBuilder::merge_conditional(ExprId cond_id) {
     ExprId new_id = kInvalidExprId;
     if (is_sequence) {
       new_id = expr_builder.create_mux(cond_id, kInvalidExprId, else_id);
-      new_id = expr_builder.create_sequence(then_id, new_id, else_id);
+      new_id =
+          expr_builder.create_sequence(then_id, new_id, expr_builder.unpacked_shape_id(else_id));
     } else {
       if (then_id == kInvalidExprId) {
         then_id = expr_builder.find_or_create_input(name, expr_builder.get_outer_dim(else_id),
@@ -349,7 +351,8 @@ void StmtBuilder::merge_case(ExprId selector_id, const std::vector<ExprId> &case
     ExprId new_id = expr_builder.create_case(selector_id, case_values,
                                              std::move(case_output_ids[entry.second]));
     if (is_sequence) {
-      new_id = expr_builder.create_sequence(current_id, new_id, sequence_source);
+      new_id = expr_builder.create_sequence(current_id, new_id,
+                                            expr_builder.unpacked_shape_id(sequence_source));
     }
     if (!is_nonblocking) {
       expr_builder.update_value(entry.first, new_id);

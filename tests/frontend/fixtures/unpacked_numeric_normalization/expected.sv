@@ -8,9 +8,9 @@ module top (
   output  logic [7:0] descending_value,
   output  logic [7:0] positional_value);
 
-  logic [7:0] ascending [0:3];
   logic [7:0] descending [0:3];
   logic [7:0] positional_copy [0:3];
+  logic [7:0] ascending [0:3];
 
 
   always @(*)   begin

@@ -75,14 +75,6 @@ struct SignalShape {
   std::optional<UnpackedShape> shape;
 
   const UnpackedShape *unpacked_shape() const { return shape ? &*shape : nullptr; }
-
-  const std::vector<SignalWidth> &unpacked_dims() const {
-    static const std::vector<SignalWidth> empty;
-    return shape ? shape->unpacked_dims : empty;
-  }
-
-  SignalWidth inner_dim() const { return shape ? shape->inner_dim : outer_dim; }
-  bool inner_sign() const { return shape ? shape->inner_sign : outer_sign; }
 };
 
 const char *definition_kind_to_string(slang::ast::DefinitionKind kind);
@@ -147,22 +139,6 @@ void lower_lhs_assignment(const slang::ast::Expression &whole_lhs, ExprId rhs_id
     return {};
   };
 
-  auto get_rhs_id = [&](const slang::ast::Expression &lhs) -> ExprId {
-    ExprId expr_id = rhs_id;
-    SignalWidth width;
-    bool sign;
-    get_outer_dim_and_sign(*lhs.type, width, sign, context.diagnostics);
-    assert(remaining >= width);
-    if (width != rhs_width) {
-      const BitIndex left = static_cast<BitIndex>(remaining - 1);
-      const BitIndex right = static_cast<BitIndex>(remaining - width);
-      expr_id = expr_builder.create_simple_range(rhs_id, left, right,
-                                                 static_cast<BitIndex>(rhs_width - 1), 0);
-    }
-    remaining -= width;
-    return expr_id;
-  };
-
   auto finalize_packed_update = [&](const slang::ast::Expression &lhs, const ExprId expr_id,
                                     const AffineIndex &base, auto &&get_fallback) -> ExprId {
     SignalWidth width;
@@ -212,11 +188,11 @@ void lower_lhs_assignment(const slang::ast::Expression &whole_lhs, ExprId rhs_id
           return expr_builder.create_sequence(sequence_id, expr_id);
         }
         const SignalShape signal_shape = get_signal_shape(*lhs.type, context.diagnostics);
+        const auto &shape = *signal_shape.unpacked_shape();
         const ExprId sequence_base = expr_builder.find_or_create_unpacked_input(
-            extract_named_value(lhs, special_symbols), signal_shape.unpacked_dims(),
-            signal_shape.inner_dim(), signal_shape.inner_sign());
-        return expr_builder.create_sequence(expr_id, sequence_base, signal_shape.unpacked_dims(),
-                                            signal_shape.inner_dim(), signal_shape.inner_sign());
+            extract_named_value(lhs, special_symbols), shape);
+        const auto shape_id = expr_builder.unpacked_shape_id(sequence_base);
+        return expr_builder.create_sequence_with_base(expr_id, sequence_base, shape_id);
       }
       return finalize_packed_update(lhs, expr_id, base, [&](SignalWidth width, bool sign) {
         if (current_id != kInvalidExprId) {
@@ -244,12 +220,10 @@ void lower_lhs_assignment(const slang::ast::Expression &whole_lhs, ExprId rhs_id
         }
         const SignalShape signal_shape = get_signal_shape(*sel.value().type, context.diagnostics);
         updated_expr_id = expr_builder.unpacked_assign_select(
-            updated_expr_id, index_id, range.left, range.right, signal_shape.unpacked_dims(),
-            signal_shape.inner_dim(), signal_shape.inner_sign());
+            updated_expr_id, index_id, range.left, range.right,
+            expr_builder.append_unpacked_shape(*signal_shape.unpacked_shape()));
       } else {
-        SignalWidth selected_width;
-        bool selected_sign;
-        get_outer_dim_and_sign(*lhs.type, selected_width, selected_sign, context.diagnostics);
+        const SignalWidth selected_width = expr_bit_count(lhs);
         const SignalWidth data_width = expr_bit_count(sel.value());
         if (data_width == selected_width) {
           return self(self, sel.value(), updated_expr_id, current_id, std::move(base));
@@ -281,7 +255,7 @@ void lower_lhs_assignment(const slang::ast::Expression &whole_lhs, ExprId rhs_id
           }
           updated_expr_id = expr_builder.unpacked_assign_range(
               expr_id, *left_index, *right_index, range.left, range.right,
-              signal_shape.unpacked_dims(), signal_shape.inner_dim(), signal_shape.inner_sign());
+              expr_builder.append_unpacked_shape(*signal_shape.unpacked_shape()));
         } else if (kind == slang::ast::RangeSelectionKind::IndexedUp ||
                    kind == slang::ast::RangeSelectionKind::IndexedDown) {
           const auto slice_width_index = try_extract_constant_index(sel.right());
@@ -295,7 +269,7 @@ void lower_lhs_assignment(const slang::ast::Expression &whole_lhs, ExprId rhs_id
           const bool dir = kind == slang::ast::RangeSelectionKind::IndexedUp;
           updated_expr_id = expr_builder.unpacked_assign_part_select(
               expr_id, base, slice_width, dir, range.left, range.right,
-              signal_shape.unpacked_dims(), signal_shape.inner_dim(), signal_shape.inner_sign());
+              expr_builder.append_unpacked_shape(*signal_shape.unpacked_shape()));
         } else {
           context.diagnostics.error(DiagnosticId::kLoweringUnsupportedAssignmentIgnored,
                                     "unsupported unpacked range selection kind");
@@ -381,14 +355,20 @@ void lower_lhs_assignment(const slang::ast::Expression &whole_lhs, ExprId rhs_id
       context.diagnostics.error(DiagnosticId::kLoweringUnsupportedAssignmentIgnored);
       continue;
     }
-    ExprId expr_id = get_rhs_id(lhs);
-    if (in_concat) {
-      SignalWidth width;
-      bool sign;
-      get_outer_dim_and_sign(*lhs.type, width, sign, context.diagnostics);
-      if (expr_builder.get_outer_sign(expr_id) != sign) {
-        expr_id = expr_builder.create_convert(expr_id, width, sign);
-      }
+    SignalWidth width;
+    bool sign;
+    get_outer_dim_and_sign(*lhs.type, width, sign, context.diagnostics);
+    assert(remaining >= width);
+    ExprId expr_id = rhs_id;
+    if (width != rhs_width) {
+      const BitIndex left = static_cast<BitIndex>(remaining - 1);
+      const BitIndex right = static_cast<BitIndex>(remaining - width);
+      expr_id = expr_builder.create_simple_range(rhs_id, left, right,
+                                                 static_cast<BitIndex>(rhs_width - 1), 0);
+    }
+    remaining -= width;
+    if (in_concat && expr_builder.get_outer_sign(expr_id) != sign) {
+      expr_id = expr_builder.create_convert(expr_id, width, sign);
     }
     ExprId saved_current_id = kInvalidExprId;
     bool restore_current = false;

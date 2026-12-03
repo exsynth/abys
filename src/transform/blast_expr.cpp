@@ -45,8 +45,9 @@ void TigTransformer::blast_expr_graph(Tig::Module &module, NodeId node_id,
       return word_outputs[id];
     }
     assert(!blasted_ids[id].empty());
+    const auto shape_id = graph.unpacked_shape_id(id);
     if (blasted_ids[id].size() == 1 &&
-        (blasted_ids[id].front() == id || !get_unpacked_shape(module, node_id, id))) {
+        (blasted_ids[id].front() == id || shape_id == ExprGraph::kInvalidUnpackedShapeId)) {
       word_outputs[id] = blasted_ids[id].front();
       return word_outputs[id];
     }
@@ -56,9 +57,8 @@ void TigTransformer::blast_expr_graph(Tig::Module &module, NodeId node_id,
       std::reverse(bits.begin(), bits.end());
       result = builder.create_concat(std::move(bits), graph.outer_sign(id));
     }
-    if (const auto shape = get_unpacked_shape(module, node_id, id)) {
-      result = builder.create_unpacked_fold(result, shape->unpacked_dims, shape->inner_dim,
-                                            shape->inner_sign);
+    if (shape_id != ExprGraph::kInvalidUnpackedShapeId) {
+      result = builder.create_unpacked_fold(result, shape_id);
     }
     word_outputs[id] = result;
     return result;
@@ -75,8 +75,7 @@ void TigTransformer::blast_expr_graph(Tig::Module &module, NodeId node_id,
                                      SignalWidth width, std::vector<ExprId> &bits) {
     update_word_operands(id, expr_operands);
     word_outputs[id] = id;
-    const ExprId data =
-        get_unpacked_shape(module, node_id, id) ? builder.create_unpacked_flatten(id) : id;
+    const ExprId data = graph.has_unpacked_shape(id) ? builder.create_unpacked_flatten(id) : id;
     for (SignalWidth bit = 0; bit < width; ++bit) {
       bits.push_back(builder.create_static_range(data, bit, 1, false));
     }
@@ -86,7 +85,7 @@ void TigTransformer::blast_expr_graph(Tig::Module &module, NodeId node_id,
       continue;
     }
     const auto expr_operands = graph.operands(id);
-    const auto shape = get_unpacked_shape(module, node_id, id);
+    const auto *shape = graph.unpacked_shape(id);
     const SignalWidth width = shape ? shape->flattened_width() : graph.outer_dim(id);
     auto &bits = blasted_ids[id];
     bits.reserve(width);

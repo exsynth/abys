@@ -48,19 +48,14 @@ private:
   static ExprId add_node_input_expr(Tig::Module &module, NodeId node_id, EdgeRef input);
   EdgeRef add_node_output_expr(Tig::Module &module, NodeId node_id, ExprId expr_id,
                                std::string name = {});
-  std::string create_temporary_name(Tig::Module &module) const;
-  void append_signal(Tig::Module &module, const std::string &name, SignalWidth outer_dim,
-                     bool outer_sign, const UnpackedShape *shape = nullptr);
+  std::string generate_temporary_name(Tig::Module &module) const;
+  void register_signal_name(Tig::Module &module, const std::string &name);
   static bool is_expr_graph_topological(const Tig::Module &module, NodeId node_id);
   static void clean_op_node(Tig::Module &module, NodeId node_id);
   static bool has_fixed_inputs(Tig::Module::NodeKind kind);
   static bool has_fixed_outputs(Tig::Module::NodeKind kind);
-  std::optional<UnpackedShape> get_output_shape(const Tig::Module &module, NodeId node_id,
-                                                PortIndex port_idx) const;
-  EdgeRef insert_flatten(Tig::Module &module, EdgeRef input,
-                         const std::optional<UnpackedShape> &shape);
-  EdgeRef insert_fold(Tig::Module &module, EdgeRef input,
-                      const std::optional<UnpackedShape> &shape);
+  EdgeRef insert_flatten(Tig::Module &module, EdgeRef input, Tig::Module::UnpackedShapeId shape_id);
+  EdgeRef insert_fold(Tig::Module &module, EdgeRef input, Tig::Module::UnpackedShapeId shape_id);
   void insert_fixed_interfaces(Tig::Module &module);
   void split_outputs(Tig::Module &module, PortMaps &port_maps);
   void blast_op_nodes(Tig::Module &module, const PortMaps &port_maps);
@@ -79,10 +74,9 @@ private:
   void resolve_multiple_drivers(Tig::Module &module);
   void blast_expr_graph(Tig::Module &module, NodeId node_id,
                         std::vector<std::vector<ExprId>> blasted_ids);
-  static std::optional<UnpackedShape> get_unpacked_shape(const Tig::Module &module, NodeId node_id,
-                                                         ExprId id);
-  static std::vector<ExprId> create_unpacked_element_selects(ExprBuilder &builder, ExprId data,
-                                                             const UnpackedShape &shape);
+  static std::vector<ExprId>
+  create_unpacked_element_selects(ExprBuilder &builder, ExprId data,
+                                  ExprGraph::UnpackedShapeId data_shape_id);
   static ExprId materialize_affine_index(ExprBuilder &builder, const AffineIndex &index);
   static bool can_decompose_affine_index(ExprBuilder &builder, const AffineIndex &index);
   static std::optional<StridedIndex> extract_strided_index(ExprBuilder &builder, ExprId base);
@@ -95,7 +89,8 @@ private:
                                        ExprId range_id);
   static void decompose_unpacked_sequence(Tig::Module &module, NodeId node_id, ExprBuilder &builder,
                                           ExprId sequence_id);
-  std::vector<EdgeRef> create_memory_writes(Tig::Module &module, NodeId op_id, ExprId sequence_id);
+  std::vector<EdgeRef> create_memory_writes(Tig::Module &module, EdgeRef source,
+                                            ExprId sequence_id);
   bool create_memory_reads(Tig::Module &module, NodeId op_id, ExprId id, ExprId read_id,
                            std::vector<MemoryReadDimension> *region, std::vector<bool> &visited,
                            std::vector<PendingMemoryRead> &pending_reads);

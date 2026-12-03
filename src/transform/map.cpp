@@ -38,7 +38,7 @@ bool TigTransformer::map(std::shared_ptr<const boop::CellLibrary> library) {
         continue;
       }
       module.set_node_kind(node_id, Tig::Module::NodeKind::kBoundNetwork);
-      module.node_name(node_id) = create_temporary_name(module);
+      module.node_name(node_id) = generate_temporary_name(module);
       module.node_bound_network(node_id) = std::move(mapped);
       module.node_cell_library(node_id) = library;
     }

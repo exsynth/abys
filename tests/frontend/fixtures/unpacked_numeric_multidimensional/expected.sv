@@ -8,8 +8,8 @@ module top (
   output  logic [7:0] ascending_descending_value,
   output  logic [7:0] descending_ascending_value);
 
-  logic [7:0] ascending_descending [0:1] [0:1];
   logic [7:0] descending_ascending [0:1] [0:1];
+  logic [7:0] ascending_descending [0:1] [0:1];
 
 
   always @(*)   begin

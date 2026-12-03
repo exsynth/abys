@@ -56,21 +56,19 @@ private:
 public:
   TigBuilder(Tig &design, Diagnostics &diagnostics, const NamingOptions &naming);
   void set_top_module(std::string name);
-  std::string generate_temporary_name();
-  std::string create_temporary_signal(ModuleId module_id, SignalWidth outer_dim, bool outer_sign,
-                                      const UnpackedShape *shape = nullptr);
+  std::string create_temporary_signal_name(ModuleId module_id);
 
   ModuleId create_module(std::string name);
 
+  Tig::Module::UnpackedShapeId append_unpacked_shape(ModuleId module_id, UnpackedShape shape);
   NodeId create_module_input(ModuleId module_id, std::string name, SignalWidth outer_dim,
-                             bool outer_sign, const UnpackedShape *shape = nullptr);
+                             bool outer_sign, Tig::Module::UnpackedShapeId shape_id);
   NodeId create_module_output(ModuleId module_id, std::string name, SignalWidth outer_dim,
                               bool outer_sign, std::string input_name,
                               NodeId input_id = kInvalidNodeId, PortIndex port_idx = 0,
                               const UnpackedShape *shape = nullptr);
 
-  void create_signal(ModuleId module_id, std::string name, SignalWidth outer_dim, bool outer_sign,
-                     const UnpackedShape *shape = nullptr);
+  void register_signal_name(ModuleId module_id, const std::string &name);
 
   NodeId create_instance(ModuleId module_id, std::string name, ModuleId instance_module_id);
   NodeId create_operation(ModuleId module_id);
@@ -87,7 +85,8 @@ public:
                            SignalWidth outer_dim, bool outer_sign, ExprId expr_id = kInvalidExprId);
   void finalize_node_inputs(ModuleId module_id, NodeId node_id);
   PortIndex add_node_output(ModuleId module_id, NodeId node_id, std::string name,
-                            SignalWidth outer_dim, bool outer_sign, ExprId expr_id = kInvalidExprId,
+                            SignalWidth outer_dim, bool outer_sign,
+                            Tig::Module::UnpackedShapeId shape_id, ExprId expr_id = kInvalidExprId,
                             bool comb = false);
   PortIndex add_node_output_expr(ModuleId module_id, NodeId node_id, std::string name,
                                  ExprId expr_id, bool comb);

@@ -16,30 +16,49 @@
 
 namespace abys::ir {
 
-std::vector<ExprId> TigTransformer::create_unpacked_element_selects(ExprBuilder &builder,
-                                                                    ExprId data,
-                                                                    const UnpackedShape &shape) {
-  assert(!shape.unpacked_dims.empty());
+namespace {
+
+ExprId create_unknown_element(ExprBuilder &builder, ExprId element) {
+  const auto shape_id = builder.unpacked_shape_id(element);
+  const auto *shape = builder.unpacked_shape_by_id(shape_id);
+  const auto bit_count = shape ? shape->flattened_width() : builder.get_outer_dim(element);
+  const bool sign = shape ? shape->inner_sign : builder.get_outer_sign(element);
+  const ExprId fill =
+      builder.find_or_create_const(format_fill_constant(bit_count, 'x'), bit_count, sign);
+  return shape ? builder.create_unpacked_fold(fill, shape_id) : fill;
+}
+
+} // namespace
+
+std::vector<ExprId>
+TigTransformer::create_unpacked_element_selects(ExprBuilder &builder, ExprId data,
+                                                ExprGraph::UnpackedShapeId data_shape_id) {
+  assert(data_shape_id != ExprGraph::kInvalidUnpackedShapeId);
+  const auto &shape = *builder.unpacked_shape_by_id(data_shape_id);
   const SignalWidth extent = shape.unpacked_dims.front();
   assert(extent > 0);
   assert(extent <= static_cast<SignalWidth>(std::numeric_limits<BitIndex>::max()));
   std::vector<SignalWidth> remaining_dims(shape.unpacked_dims.begin() + 1,
                                           shape.unpacked_dims.end());
-  const SignalWidth element_width =
-      remaining_dims.empty() ? shape.inner_dim : remaining_dims.front();
-  const bool element_sign = remaining_dims.empty() ? shape.inner_sign : false;
+  const SignalWidth inner_dim = shape.inner_dim;
+  const bool inner_sign = shape.inner_sign;
+  const SignalWidth element_width = remaining_dims.empty() ? inner_dim : remaining_dims.front();
+  const bool element_sign = remaining_dims.empty() && inner_sign;
   if (builder.get_op(data) == ExprGraph::Op::kGather) {
     assert(builder.get_operands(data).size() == extent);
     return builder.get_operands(data);
   }
+  const auto shape_id =
+      remaining_dims.empty()
+          ? ExprGraph::kInvalidUnpackedShapeId
+          : builder.append_unpacked_shape({std::move(remaining_dims), inner_dim, inner_sign});
   std::vector<ExprId> elements;
   elements.reserve(extent);
   for (SignalWidth element = 0; element < extent; ++element) {
     const ExprId index = builder.find_or_create_const(
         static_cast<BitIndex>(element), ExprBuilder::minimum_unsigned_width(element), false);
     elements.push_back(builder.create_unpacked_select(
-        data, index, 0, static_cast<BitIndex>(extent - 1), element_width, element_sign,
-        remaining_dims, shape.inner_dim, shape.inner_sign));
+        data, index, 0, static_cast<BitIndex>(extent - 1), element_width, element_sign, shape_id));
   }
   return elements;
 }
@@ -170,32 +189,19 @@ void TigTransformer::decompose_unpacked_range(Tig::Module &module, NodeId node_i
   assert(range_operands.size() == 2);
   const ExprId data = range_operands[0];
   const ExprId base = range_operands[1];
-  const auto shape = get_unpacked_shape(module, node_id, range_id);
-  const auto data_shape = get_unpacked_shape(module, node_id, data);
-  assert(shape.has_value());
-  assert(data_shape.has_value());
-  assert(!shape->unpacked_dims.empty());
-  assert(!data_shape->unpacked_dims.empty());
+  const auto &graph = module.node_expr_graph(node_id);
+  const auto shape_id = graph.unpacked_shape_id(range_id);
+  const auto *shape = graph.unpacked_shape_by_id(shape_id);
+  const auto data_shape_id = graph.unpacked_shape_id(data);
+  const auto *data_shape = graph.unpacked_shape_by_id(data_shape_id);
+  assert(shape && data_shape);
   const SignalWidth slice_width = shape->unpacked_dims.front();
   const SignalWidth extent = data_shape->unpacked_dims.front();
   assert(slice_width > 0);
   assert(extent > 0);
 
-  std::vector<ExprId> elements = create_unpacked_element_selects(builder, data, *data_shape);
-  std::vector<SignalWidth> remaining_dims(data_shape->unpacked_dims.begin() + 1,
-                                          data_shape->unpacked_dims.end());
-  SignalWidth fill_width = data_shape->inner_dim;
-  for (SignalWidth dimension : remaining_dims) {
-    assert(dimension > 0);
-    assert(fill_width <= std::numeric_limits<SignalWidth>::max() / dimension);
-    fill_width *= dimension;
-  }
-  ExprId fill = builder.find_or_create_const(format_fill_constant(fill_width, 'x'), fill_width,
-                                             data_shape->inner_sign);
-  if (!remaining_dims.empty()) {
-    fill = builder.create_unpacked_fold(fill, remaining_dims, data_shape->inner_dim,
-                                        data_shape->inner_sign);
-  }
+  auto elements = create_unpacked_element_selects(builder, data, data_shape_id);
+  const ExprId fill = create_unknown_element(builder, elements.front());
 
   std::vector<ExprId> selected;
   selected.reserve(slice_width);
@@ -234,8 +240,7 @@ void TigTransformer::decompose_unpacked_range(Tig::Module &module, NodeId node_i
     selected.assign(lanes.begin(), lanes.begin() + slice_width);
   }
 
-  const ExprId gathered = builder.create_gather(std::move(selected), shape->unpacked_dims,
-                                                shape->inner_dim, shape->inner_sign);
+  const ExprId gathered = builder.create_gather(std::move(selected), shape_id);
   module.node_expr_graph(node_id).replace_with(range_id, gathered);
 }
 
@@ -246,10 +251,13 @@ void TigTransformer::decompose_unpacked_sequence(Tig::Module &module, NodeId nod
   assert(!sequence_operands.empty());
   const ExprId base = sequence_operands.front();
   assert(base != kInvalidExprId);
-  const auto shape = get_unpacked_shape(module, node_id, sequence_id);
-  assert(shape.has_value());
-  assert(!shape->unpacked_dims.empty());
+  const auto &graph = module.node_expr_graph(node_id);
+  const auto shape_id = graph.unpacked_shape_id(sequence_id);
+  const auto *shape = graph.unpacked_shape_by_id(shape_id);
+  assert(shape);
   const SignalWidth extent = shape->unpacked_dims.front();
+  const SignalWidth inner_dim = shape->inner_dim;
+  const bool inner_sign = shape->inner_sign;
   assert(extent > 0);
   assert(extent <= static_cast<SignalWidth>(std::numeric_limits<BitIndex>::max()));
 
@@ -269,13 +277,17 @@ void TigTransformer::decompose_unpacked_sequence(Tig::Module &module, NodeId nod
   std::vector<SignalWidth> remaining_dims(shape->unpacked_dims.begin() + 1,
                                           shape->unpacked_dims.end());
   ExprId current_value = base;
+  const auto element_shape_id =
+      remaining_dims.empty()
+          ? ExprGraph::kInvalidUnpackedShapeId
+          : builder.append_unpacked_shape({std::move(remaining_dims), inner_dim, inner_sign});
   auto apply_nested_update = [&](ExprId next, ExprId current,
-                                 const std::vector<SignalWidth> &unpacked_dims) {
-    if (unpacked_dims.empty()) {
+                                 ExprGraph::UnpackedShapeId update_shape_id) {
+    if (update_shape_id == ExprGraph::kInvalidUnpackedShapeId) {
       return next;
     }
     const ExprId nested_sequence =
-        builder.create_sequence(next, current, unpacked_dims, shape->inner_dim, shape->inner_sign);
+        builder.create_sequence_with_base(next, current, update_shape_id);
     decompose_unpacked_sequence(module, node_id, builder, nested_sequence);
     return nested_sequence;
   };
@@ -345,11 +357,11 @@ void TigTransformer::decompose_unpacked_sequence(Tig::Module &module, NodeId nod
       const ExprId next = update_operands[0];
       const ExprId index = update_operands[1];
       std::vector<ExprId> elements =
-          create_unpacked_element_selects(builder, current_value, *shape);
+          create_unpacked_element_selects(builder, current_value, shape_id);
       if (const auto static_index = builder.try_evaluate(index)) {
         if (*static_index >= 0 && static_cast<SignalWidth>(*static_index) < extent) {
           const SignalWidth element = static_cast<SignalWidth>(*static_index);
-          const ExprId updated = apply_nested_update(next, elements[element], remaining_dims);
+          const ExprId updated = apply_nested_update(next, elements[element], element_shape_id);
           elements[element] = current.enable == ExprGraph::constant_1
                                   ? updated
                                   : builder.create_mux(current.enable, updated, elements[element]);
@@ -360,12 +372,11 @@ void TigTransformer::decompose_unpacked_sequence(Tig::Module &module, NodeId nod
               static_cast<BitIndex>(element), ExprBuilder::minimum_unsigned_width(element), false);
           const ExprId match = builder.create_eq(index, element_id);
           const ExprId enable = combine_enable(current.enable, match);
-          const ExprId updated = apply_nested_update(next, elements[element], remaining_dims);
+          const ExprId updated = apply_nested_update(next, elements[element], element_shape_id);
           elements[element] = builder.create_mux(enable, updated, elements[element]);
         }
       }
-      current_value = builder.create_gather(std::move(elements), shape->unpacked_dims,
-                                            shape->inner_dim, shape->inner_sign);
+      current_value = builder.create_gather(std::move(elements), shape_id);
       break;
     }
     case ExprGraph::Op::kUnpackedRangeAssign: {
@@ -373,21 +384,24 @@ void TigTransformer::decompose_unpacked_sequence(Tig::Module &module, NodeId nod
       const ExprId base_index = materialize_unpacked_range_assign_base(
           module.node_expr_graph(node_id), builder, current.id);
       const SignalWidth slice_width = module.node_expr_graph(node_id).slice_width(current.id);
-      const auto next_shape = get_unpacked_shape(module, node_id, next);
-      assert(next_shape.has_value());
+      const auto next_shape_id = graph.unpacked_shape_id(next);
+      const auto *next_shape = graph.unpacked_shape_by_id(next_shape_id);
+      assert(next_shape);
       assert(next_shape->unpacked_dims.front() == slice_width);
-      const ExprId current_range = builder.create_unpacked_range(
-          current_value, base_index, slice_width, next_shape->unpacked_dims, shape->inner_dim,
-          shape->inner_sign);
+      const auto range_shape_id =
+          next_shape->inner_dim == inner_dim && next_shape->inner_sign == inner_sign
+              ? next_shape_id
+              : builder.append_unpacked_shape({next_shape->unpacked_dims, inner_dim, inner_sign});
+      const ExprId current_range =
+          builder.create_unpacked_range(current_value, base_index, slice_width, range_shape_id);
       if (builder.get_op(current_range) == ExprGraph::Op::kUnpackedRange) {
         decompose_unpacked_range(module, node_id, builder, current_range);
       }
-      const ExprId updated_range =
-          apply_nested_update(next, current_range, next_shape->unpacked_dims);
+      const ExprId updated_range = apply_nested_update(next, current_range, range_shape_id);
       const std::vector<ExprId> updated_elements =
-          create_unpacked_element_selects(builder, updated_range, *next_shape);
+          create_unpacked_element_selects(builder, updated_range, next_shape_id);
       std::vector<ExprId> current_elements =
-          create_unpacked_element_selects(builder, current_value, *shape);
+          create_unpacked_element_selects(builder, current_value, shape_id);
       const ExprId fill = updated_elements.front();
 
       if (const auto static_base = builder.try_evaluate(base_index)) {
@@ -438,8 +452,7 @@ void TigTransformer::decompose_unpacked_sequence(Tig::Module &module, NodeId nod
               builder.create_mux(enable, update_lanes[lane], current_elements[element]);
         }
       }
-      current_value = builder.create_gather(std::move(current_elements), shape->unpacked_dims,
-                                            shape->inner_dim, shape->inner_sign);
+      current_value = builder.create_gather(std::move(current_elements), shape_id);
       break;
     }
     default: {
@@ -451,9 +464,8 @@ void TigTransformer::decompose_unpacked_sequence(Tig::Module &module, NodeId nod
     }
   }
 
-  const ExprId gathered =
-      builder.create_gather(create_unpacked_element_selects(builder, current_value, *shape),
-                            shape->unpacked_dims, shape->inner_dim, shape->inner_sign);
+  auto elements = create_unpacked_element_selects(builder, current_value, shape_id);
+  const ExprId gathered = builder.create_gather(std::move(elements), shape_id);
   module.node_expr_graph(node_id).replace_with(sequence_id, gathered);
 }
 
@@ -684,24 +696,9 @@ void TigTransformer::decompose_dynamic_access() {
           if (builder.try_evaluate(index).has_value()) {
             return;
           }
-          const auto data_shape = get_unpacked_shape(module, node_id, data);
-          assert(data_shape.has_value());
-          std::vector<SignalWidth> remaining_dims(data_shape->unpacked_dims.begin() + 1,
-                                                  data_shape->unpacked_dims.end());
-          std::vector<ExprId> elements =
-              create_unpacked_element_selects(builder, data, *data_shape);
-          SignalWidth fill_width = data_shape->inner_dim;
-          for (SignalWidth dimension : remaining_dims) {
-            assert(dimension > 0);
-            assert(fill_width <= std::numeric_limits<SignalWidth>::max() / dimension);
-            fill_width *= dimension;
-          }
-          ExprId fill = builder.find_or_create_const(format_fill_constant(fill_width, 'x'),
-                                                     fill_width, data_shape->inner_sign);
-          if (!remaining_dims.empty()) {
-            fill = builder.create_unpacked_fold(fill, remaining_dims, data_shape->inner_dim,
-                                                data_shape->inner_sign);
-          }
+          auto elements =
+              create_unpacked_element_selects(builder, data, builder.unpacked_shape_id(data));
+          const ExprId fill = create_unknown_element(builder, elements.front());
           elements = create_barrel_shift(builder, std::move(elements), index, fill);
           const ExprId expanded = elements.front();
           modified = true;

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cassert>
 #include <map>
+#include <span>
 #include <sstream>
 #include <unordered_set>
 #include <vector>
@@ -302,30 +303,32 @@ void TigDumper::emit_module_header(const Module &module, std::ostream &os) {
 }
 
 void TigDumper::emit_signal_decls(const Module &module, std::ostream &os) {
-  std::unordered_set<std::string> port_names;
-  port_names.insert(module.input_ports.names().begin(), module.input_ports.names().end());
-  port_names.insert(module.output_ports.names().begin(), module.output_ports.names().end());
-  for (size_t id = 0; id < module.signals.size(); ++id) {
-    const auto &name = module.signals.name(id);
-    if (port_names.contains(name)) {
-      continue;
-    }
-    os << "  ";
-    os << "logic ";
-    const auto *shape = module.signals.shape(id);
-    if (shape ? shape->inner_sign : module.signals.outer_sign(id)) {
-      os << "signed ";
-    }
-    if (const auto width = shape ? shape->inner_dim : module.signals.outer_dim(id); width > 1) {
-      os << "[" << (width - 1) << ":0] ";
-    }
-    os << name;
-    if (shape) {
-      for (SignalWidth width : shape->unpacked_dims) {
-        os << " [0:" << (width - 1) << "]";
+  std::unordered_set<std::string_view> declared_names;
+  declared_names.insert(module.input_ports.names().begin(), module.input_ports.names().end());
+  declared_names.insert(module.output_ports.names().begin(), module.output_ports.names().end());
+  for (NodeId node = 0; node < module.size(); ++node) {
+    for (PortIndex port = 0; port < module.node_output_count(node); ++port) {
+      const auto &name = module.node_output_name(node, port);
+      if (name.empty() || !declared_names.insert(name).second) {
+        continue;
       }
+      os << "  logic ";
+      const auto *shape = module.node_output_shape(node, port);
+      if (shape ? shape->inner_sign : module.node_output_outer_sign(node, port)) {
+        os << "signed ";
+      }
+      const auto width = shape ? shape->inner_dim : module.node_output_outer_dim(node, port);
+      if (width > 1) {
+        os << "[" << (width - 1) << ":0] ";
+      }
+      os << name;
+      if (shape) {
+        for (SignalWidth dimension : shape->unpacked_dims) {
+          os << " [0:" << (dimension - 1) << "]";
+        }
+      }
+      os << ";\n";
     }
-    os << ";\n";
   }
   os << "\n";
 }
@@ -469,22 +472,11 @@ void TigDumper::emit_combinational(const Module &module, std::ostream &os) const
       assert(input.node_id != kInvalidNodeId);
       const auto input_node_id = input.node_id;
       const std::string &input_name = module.node_output_name(input_node_id, input.port_idx);
-      std::vector<SignalWidth> unpacked_dims;
-      SignalWidth element_width = module.node_output_outer_dim(input_node_id, input.port_idx);
-      if (module.node_kind(input_node_id) == Module::NodeKind::kInstance) {
-        const auto &ports = design_.modules[module.node_module_id(input_node_id)].output_ports;
-        const auto *shape = ports.shape(input.port_idx);
-        if (shape) {
-          unpacked_dims = shape->unpacked_dims;
-        }
-        element_width = shape ? shape->inner_dim : ports.outer_dim(input.port_idx);
-      } else if (const auto index = module.signals.find_index(input_name)) {
-        const auto *shape = module.signals.shape(*index);
-        if (shape) {
-          unpacked_dims = shape->unpacked_dims;
-        }
-        element_width = shape ? shape->inner_dim : module.signals.outer_dim(*index);
-      }
+      const auto *shape = module.node_output_shape(input_node_id, input.port_idx);
+      const auto unpacked_dims = shape ? std::span<const SignalWidth>(shape->unpacked_dims)
+                                       : std::span<const SignalWidth>();
+      const auto element_width =
+          shape ? shape->inner_dim : module.node_output_outer_dim(input_node_id, input.port_idx);
       SignalWidth element_count = 1;
       for (SignalWidth dimension : unpacked_dims) {
         element_count *= dimension;
@@ -520,9 +512,7 @@ void TigDumper::emit_combinational(const Module &module, std::ostream &os) const
       assert(module.node_output_count(node_id) == 1);
       const std::string &name = module.node_output_name(node_id, 0);
       assert(!name.empty());
-      const auto index = module.signals.find_index(name);
-      assert(index);
-      const auto *shape = module.signals.shape(*index);
+      const auto *shape = module.node_output_shape(node_id, 0);
       const auto emit_input = [&](size_t bit) {
         const auto &input = module.node_inputs(node_id)[bit];
         assert(input.node_id != kInvalidNodeId);

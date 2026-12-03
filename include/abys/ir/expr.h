@@ -100,9 +100,13 @@ public:
   bool outer_sign(ExprId id) const;
   const std::vector<ExprId> &operands(ExprId id) const;
 
+  using UnpackedShapeId = uint32_t;
+  static constexpr auto kInvalidUnpackedShapeId = std::numeric_limits<UnpackedShapeId>::max();
+
   // Expression insertion and rewrites.
   ExprId append(Op op, SignalWidth outer_dim = 0, bool outer_sign = false,
-                std::vector<ExprId> operands = {});
+                std::vector<ExprId> operands = {},
+                UnpackedShapeId shape_id = kInvalidUnpackedShapeId);
   ExprId append_copy(const ExprGraph &source, ExprId id, std::vector<ExprId> operands);
   void replace_with(ExprId id, ExprId source);
   void set_op(ExprId id, Op op);
@@ -111,8 +115,10 @@ public:
 
   // Shared unpacked shape metadata.
   const UnpackedShape *unpacked_shape(ExprId id) const;
-  void set_unpacked_shape(ExprId id, UnpackedShape shape);
-  void copy_unpacked_shape(ExprId id, ExprId source);
+  bool has_unpacked_shape(ExprId id) const;
+  UnpackedShapeId unpacked_shape_id(ExprId id) const;
+  const UnpackedShape *unpacked_shape_by_id(UnpackedShapeId id) const;
+  UnpackedShapeId append_unpacked_shape(UnpackedShape shape);
 
   // kConst payload.
   const std::string &constant_value(ExprId id) const;
@@ -138,8 +144,6 @@ public:
 
 private:
   using OpIndex = uint32_t;
-  using UnpackedShapeId = uint32_t;
-  static constexpr auto kInvalidShape = std::numeric_limits<UnpackedShapeId>::max();
 
   // Copies the source operator payload into the destination slot.
   void copy_operator_payload(ExprId id, const ExprGraph &source, ExprId old_id);

@@ -32,8 +32,8 @@ private:
         element = create_filled(array_type.elementType, bit);
       }
       const SignalShape signal_shape = get_signal_shape(type, context_.diagnostics);
-      return builder_.create_gather(std::move(elements), signal_shape.unpacked_dims(),
-                                    signal_shape.inner_dim(), signal_shape.inner_sign());
+      return builder_.create_gather(std::move(elements),
+                                    builder_.append_unpacked_shape(*signal_shape.unpacked_shape()));
     }
     const SignalWidth width = type.getBitstreamWidth();
     return builder_.find_or_create_const(ir::format_fill_constant(width, bit), width,
@@ -97,8 +97,8 @@ private:
     }
     order_unpacked_elements_by_index(elements, type);
     const SignalShape signal_shape = get_signal_shape(type, context_.diagnostics);
-    return builder_.create_gather(std::move(elements), signal_shape.unpacked_dims(),
-                                  signal_shape.inner_dim(), signal_shape.inner_sign());
+    return builder_.create_gather(std::move(elements),
+                                  builder_.append_unpacked_shape(*signal_shape.unpacked_shape()));
   }
 
   void lower_assignment_pattern(const slang::ast::AssignmentPatternExpressionBase &expr) {
@@ -110,9 +110,8 @@ private:
     if (expr.type->isUnpackedArray()) {
       order_unpacked_elements_by_index(operands, *expr.type);
       const SignalShape signal_shape = get_signal_shape(*expr.type, context_.diagnostics);
-      expr_stack_.push_back(
-          builder_.create_gather(std::move(operands), signal_shape.unpacked_dims(),
-                                 signal_shape.inner_dim(), signal_shape.inner_sign()));
+      expr_stack_.push_back(builder_.create_gather(
+          std::move(operands), builder_.append_unpacked_shape(*signal_shape.unpacked_shape())));
     } else {
       expr_stack_.push_back(builder_.create_concat(std::move(operands), expr_sign(expr)));
     }
@@ -157,9 +156,6 @@ public:
 
   void handle(const slang::ast::NamedValueExpression &expr) {
     const auto &type = *expr.type;
-    SignalWidth width;
-    bool sign;
-    get_outer_dim_and_sign(type, width, sign, context_.diagnostics);
     const slang::ConstantValue *constant_value = nullptr;
     if (expr.symbol.kind == slang::ast::SymbolKind::Parameter) {
       constant_value = &expr.symbol.as<slang::ast::ParameterSymbol>().getValue();
@@ -172,15 +168,17 @@ public:
         return;
       }
     }
+    std::string name = lower_symbol_name(expr.symbol, context_.special_symbols);
     if (type.isUnpackedArray()) {
       const SignalShape signal_shape = get_signal_shape(type, context_.diagnostics);
-      expr_stack_.push_back(builder_.find_or_create_unpacked_input(
-          lower_symbol_name(expr.symbol, context_.special_symbols), signal_shape.unpacked_dims(),
-          signal_shape.inner_dim(), signal_shape.inner_sign()));
+      expr_stack_.push_back(
+          builder_.find_or_create_unpacked_input(std::move(name), *signal_shape.unpacked_shape()));
       return;
     }
-    ExprId id = builder_.find_or_create_input(
-        lower_symbol_name(expr.symbol, context_.special_symbols), width, sign);
+    SignalWidth width;
+    bool sign;
+    get_outer_dim_and_sign(type, width, sign, context_.diagnostics);
+    const ExprId id = builder_.find_or_create_input(std::move(name), width, sign);
     expr_stack_.push_back(id);
   }
 
@@ -379,13 +377,13 @@ public:
       const auto &arr = ct.as<slang::ast::FixedSizeUnpackedArrayType>();
       const auto range = arr.range;
       const auto &elem = arr.elementType;
-      SignalWidth width;
-      bool sign;
-      get_outer_dim_and_sign(elem, width, sign, context_.diagnostics);
       const SignalShape signal_shape = get_signal_shape(elem, context_.diagnostics);
-      ExprId id = builder_.create_unpacked_select(
-          data, index, range.left, range.right, width, sign, signal_shape.unpacked_dims(),
-          signal_shape.inner_dim(), signal_shape.inner_sign());
+      const auto *shape = signal_shape.unpacked_shape();
+      const auto shape_id =
+          shape ? builder_.append_unpacked_shape(*shape) : ir::ExprGraph::kInvalidUnpackedShapeId;
+      const ExprId id = builder_.create_unpacked_select(data, index, range.left, range.right,
+                                                        signal_shape.outer_dim,
+                                                        signal_shape.outer_sign, shape_id);
       expr_stack_.push_back(id);
     } else {
       const auto range = type.getFixedRange();
@@ -441,8 +439,8 @@ public:
           return;
         }
         expr_stack_.push_back(builder_.create_unpacked_range(
-            data, *left_index, *right_index, range.left, range.right, signal_shape.unpacked_dims(),
-            signal_shape.inner_dim(), signal_shape.inner_sign()));
+            data, *left_index, *right_index, range.left, range.right,
+            builder_.append_unpacked_shape(*signal_shape.unpacked_shape())));
         return;
       } else if (kind == slang::ast::RangeSelectionKind::IndexedUp ||
                  kind == slang::ast::RangeSelectionKind::IndexedDown) {
@@ -457,7 +455,7 @@ public:
         expr_stack_.push_back(builder_.create_unpacked_part_select(
             data, index, static_cast<SignalWidth>(*slice_width),
             kind == slang::ast::RangeSelectionKind::IndexedUp, range.left, range.right,
-            signal_shape.unpacked_dims(), signal_shape.inner_dim(), signal_shape.inner_sign()));
+            builder_.append_unpacked_shape(*signal_shape.unpacked_shape())));
         return;
       } else {
         replace_with_zero(expr, "unsupported unpacked range selection kind");
@@ -522,9 +520,8 @@ public:
     }
     if (expr.type->isUnpackedArray()) {
       const SignalShape signal_shape = get_signal_shape(*expr.type, context_.diagnostics);
-      expr_stack_.push_back(
-          builder_.create_unpacked_concat(std::move(operands), signal_shape.unpacked_dims(),
-                                          signal_shape.inner_dim(), signal_shape.inner_sign()));
+      expr_stack_.push_back(builder_.create_unpacked_concat(
+          std::move(operands), builder_.append_unpacked_shape(*signal_shape.unpacked_shape())));
     } else {
       expr_stack_.push_back(builder_.create_concat(std::move(operands), expr_sign(expr)));
     }

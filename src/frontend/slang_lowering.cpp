@@ -82,12 +82,9 @@ private:
     return node_id;
   }
 
-  std::string create_signal(const slang::ast::ValueSymbol &symbol) {
-    const auto &type = symbol.getType().getCanonicalType();
-    SignalShape signal_shape = get_signal_shape(type, context_.diagnostics);
+  std::string register_signal_name(const slang::ast::ValueSymbol &symbol) {
     std::string name = register_symbol_name(symbol, context_.special_symbols, suffix_);
-    builder_.create_signal(current_module_id(), name, signal_shape.outer_dim,
-                           signal_shape.outer_sign, signal_shape.unpacked_shape());
+    builder_.register_signal_name(current_module_id(), name);
     return name;
   }
 
@@ -143,9 +140,12 @@ public:
     }
     const SignalShape signal_shape = get_signal_shape(symbol.getType(), context_.diagnostics);
     if (symbol.direction == slang::ast::ArgumentDirection::In) {
-      NodeId node_id = builder_.create_module_input(current_module_id(), std::string(symbol.name),
-                                                    signal_shape.outer_dim, signal_shape.outer_sign,
-                                                    signal_shape.unpacked_shape());
+      const auto *shape = signal_shape.unpacked_shape();
+      const auto shape_id = shape ? builder_.append_unpacked_shape(current_module_id(), *shape)
+                                  : ir::Tig::Module::kInvalidUnpackedShapeId;
+      NodeId node_id =
+          builder_.create_module_input(current_module_id(), std::string(symbol.name),
+                                       signal_shape.outer_dim, signal_shape.outer_sign, shape_id);
       (void)node_id;
     } else if (symbol.direction == slang::ast::ArgumentDirection::Out) {
       NodeId node_id = builder_.create_module_output(
@@ -228,10 +228,7 @@ public:
             continue;
           }
           if (expr->kind != slang::ast::ExpressionKind::NamedValue) {
-            const SignalShape signal_shape = get_signal_shape(*expr->type, context_.diagnostics);
-            const std::string temporary_name = builder_.create_temporary_signal(
-                module_id, signal_shape.outer_dim, signal_shape.outer_sign,
-                signal_shape.unpacked_shape());
+            const std::string temporary_name = builder_.create_temporary_signal_name(module_id);
             const NodeId input_id = create_expr_node(*expr, temporary_name);
             builder_.add_node_input(module_id, node_id, input_id);
           } else {
@@ -243,29 +240,30 @@ public:
                                          outer_dim, outer_sign);
           }
         } else if (port.direction == slang::ast::ArgumentDirection::Out) {
+          const SignalShape signal_shape = get_signal_shape(port.getType(), context_.diagnostics);
+          const auto *shape = signal_shape.unpacked_shape();
+          const auto shape_id = shape ? builder_.append_unpacked_shape(module_id, *shape)
+                                      : ir::Tig::Module::kInvalidUnpackedShapeId;
+          const auto add_instance_output = [&](std::string name) {
+            return builder_.add_node_output(module_id, node_id, std::move(name),
+                                            signal_shape.outer_dim, signal_shape.outer_sign,
+                                            shape_id);
+          };
           if (!expr) {
-            SignalWidth outer_dim;
-            bool outer_sign;
-            get_outer_dim_and_sign(port.getType(), outer_dim, outer_sign, context_.diagnostics);
-            builder_.add_node_output(module_id, node_id, "", outer_dim, outer_sign);
+            add_instance_output("");
             continue;
           }
           if (expr->kind != slang::ast::ExpressionKind::Assignment) {
             context_.diagnostics.error(DiagnosticId::kLoweringUnsupportedInstanceConnectionIgnored,
                                        std::string(symbol.name) + "." + std::string(port.name) +
                                            " (output connection is not an assignment)");
-            SignalWidth outer_dim;
-            bool outer_sign;
-            get_outer_dim_and_sign(port.getType(), outer_dim, outer_sign, context_.diagnostics);
-            builder_.add_node_output(module_id, node_id, "", outer_dim, outer_sign);
+            add_instance_output("");
             continue;
           }
           const auto &assign = expr->as<slang::ast::AssignmentExpression>();
           const auto &lhs = assign.left();
-          SignalWidth rhs_outer_dim;
-          bool rhs_outer_sign;
-          get_outer_dim_and_sign(port.getType(), rhs_outer_dim, rhs_outer_sign,
-                                 context_.diagnostics);
+          SignalWidth rhs_outer_dim = signal_shape.outer_dim;
+          bool rhs_outer_sign = signal_shape.outer_sign;
           NodeId output_node_id = node_id;
           ExprId output_expr_id = kInvalidExprId;
           if (assign.right().kind != slang::ast::ExpressionKind::EmptyArgument) {
@@ -276,13 +274,11 @@ public:
                   DiagnosticId::kLoweringUnsupportedInstanceConnectionIgnored,
                   std::string(symbol.name) + "." + std::string(port.name) +
                       " (unsupported output conversion)");
-              builder_.add_node_output(module_id, node_id, "", rhs_outer_dim, rhs_outer_sign);
+              add_instance_output("");
               continue;
             }
-            const std::string temporary_name =
-                builder_.create_temporary_signal(module_id, rhs_outer_dim, rhs_outer_sign);
-            const PortIndex port_idx = builder_.add_node_output(module_id, node_id, temporary_name,
-                                                                rhs_outer_dim, rhs_outer_sign);
+            const std::string temporary_name = builder_.create_temporary_signal_name(module_id);
+            const PortIndex port_idx = add_instance_output(temporary_name);
             output_node_id = builder_.create_operation(module_id);
             ExprBuilder expr_builder(builder_.get_expr_graph(module_id, output_node_id),
                                      context_.diagnostics);
@@ -297,21 +293,16 @@ public:
           if (lhs.kind == slang::ast::ExpressionKind::NamedValue) {
             const std::string output_name = extract_named_value(lhs, context_.special_symbols);
             if (output_expr_id == kInvalidExprId) {
-              builder_.add_node_output(module_id, output_node_id, output_name, rhs_outer_dim,
-                                       rhs_outer_sign);
+              add_instance_output(output_name);
             } else {
               builder_.add_node_output_expr(module_id, output_node_id, output_name, output_expr_id,
                                             true);
             }
           } else {
-            const SignalShape signal_shape = get_signal_shape(port.getType(), context_.diagnostics);
-            const std::string temporary_name = builder_.create_temporary_signal(
-                module_id, signal_shape.outer_dim, signal_shape.outer_sign,
-                signal_shape.unpacked_shape());
+            const std::string temporary_name = builder_.create_temporary_signal_name(module_id);
             PortIndex port_idx;
             if (output_expr_id == kInvalidExprId) {
-              port_idx = builder_.add_node_output(module_id, output_node_id, temporary_name,
-                                                  rhs_outer_dim, rhs_outer_sign);
+              port_idx = add_instance_output(temporary_name);
             } else {
               port_idx = builder_.add_node_output_expr(module_id, output_node_id, temporary_name,
                                                        output_expr_id, true);
@@ -323,8 +314,7 @@ public:
                                 ? expr_builder.find_or_create_input(temporary_name, rhs_outer_dim,
                                                                     rhs_outer_sign)
                                 : expr_builder.find_or_create_unpacked_input(
-                                      temporary_name, signal_shape.unpacked_dims(),
-                                      signal_shape.inner_dim(), signal_shape.inner_sign());
+                                      temporary_name, *signal_shape.unpacked_shape());
             std::unordered_map<std::string, ExprId> to_store;
             lower_lhs_assignment(lhs, rhs_id, rhs_outer_dim, *assign.right().type, expr_builder,
                                  context_, nullptr,
@@ -466,11 +456,11 @@ public:
       register_symbol_name(symbol, context_.special_symbols, suffix_);
       return;
     }
-    create_signal(symbol);
+    register_signal_name(symbol);
   }
 
   void handle(const slang::ast::NetSymbol &symbol) {
-    const std::string variable_name = create_signal(symbol);
+    const std::string variable_name = register_signal_name(symbol);
     const auto *init = symbol.getInitializer();
     if (!init) {
       return;
@@ -503,7 +493,7 @@ public:
       if (!key || expr_bit_count(*expr) != 1 || context_.timing_bit_names.contains(*key)) {
         continue;
       }
-      const std::string bit_name = builder_.create_temporary_signal(module_id, 1, false);
+      const std::string bit_name = builder_.create_temporary_signal_name(module_id);
       create_expr_node(*expr, bit_name);
       context_.timing_bit_names.emplace(*key, bit_name);
     }
@@ -593,15 +583,13 @@ public:
       }
       SignalShape signal_shape = get_signal_shape(arg->getType(), context_.diagnostics);
       const std::string name(arg->name);
-      const ExprId expr_id = !signal_shape.unpacked_shape()
-                                 ? expr_builder.find_or_create_input(name, signal_shape.outer_dim,
-                                                                     signal_shape.outer_sign)
-                                 : expr_builder.find_or_create_unpacked_input(
-                                       name, signal_shape.unpacked_dims(), signal_shape.inner_dim(),
-                                       signal_shape.inner_sign());
+      const auto *shape = signal_shape.unpacked_shape();
+      const ExprId expr_id = shape ? expr_builder.find_or_create_unpacked_input(name, *shape)
+                                   : expr_builder.find_or_create_input(name, signal_shape.outer_dim,
+                                                                       signal_shape.outer_sign);
       formal_expr_ids.insert(expr_id);
       builder_.add_subroutine_input(subr_id, name, signal_shape.outer_dim, signal_shape.outer_sign,
-                                    expr_id, signal_shape.unpacked_shape());
+                                    expr_id, shape);
     }
     const auto &return_type = symbol.getReturnType();
     const SignalWidth return_bit_count = return_type.getBitstreamWidth();

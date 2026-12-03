@@ -4,7 +4,8 @@ module top (
   input [1:0] b,
   output  logic [1:0] q);
 
-  logic [1:0] abys_transformer_tmp0;
+  logic \abys_transformer_tmp0[0] ;
+  logic \abys_transformer_tmp0[1] ;
   logic \abys_transformer_tmp1[0] ;
   logic \abys_transformer_tmp1[1] ;
   logic \abys_transformer_tmp2[0] ;
@@ -12,7 +13,7 @@ module top (
 
 
   always @(*) begin
-    q = {abys_transformer_tmp0[1], abys_transformer_tmp0[0]};
+    q = {\abys_transformer_tmp0[1] , \abys_transformer_tmp0[0] };
   end
   always @(*) begin
     \abys_transformer_tmp1[0]  = a[0];
@@ -23,9 +24,9 @@ module top (
     \abys_transformer_tmp2[1]  = b[1];
   end
   always @(posedge clk) begin
-    abys_transformer_tmp0[0] <= \abys_transformer_tmp1[0] ;
+    \abys_transformer_tmp0[0]  <= \abys_transformer_tmp1[0] ;
   end
   always @(posedge clk) begin
-    abys_transformer_tmp0[1] <= \abys_transformer_tmp2[1] ;
+    \abys_transformer_tmp0[1]  <= \abys_transformer_tmp2[1] ;
   end
 endmodule

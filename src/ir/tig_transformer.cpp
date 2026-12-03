@@ -14,14 +14,6 @@ namespace abys::ir {
 TigTransformer::TigTransformer(Tig &design, Diagnostics &diagnostics, const NamingOptions &naming)
     : design_(design), diagnostics_(diagnostics), naming_(naming) {}
 
-std::optional<UnpackedShape> TigTransformer::get_unpacked_shape(const Tig::Module &module,
-                                                                NodeId node_id, ExprId id) {
-  if (const auto *shape = module.node_expr_graph(node_id).unpacked_shape(id)) {
-    return *shape;
-  }
-  return std::nullopt;
-}
-
 ExprId TigTransformer::add_node_input_expr(Tig::Module &module, NodeId node_id, EdgeRef input) {
   assert(module.node_kind(node_id) == Tig::Module::NodeKind::kOp);
   assert(module.node_inputs(node_id).size() == module.node_input_expr_ids(node_id).size());
@@ -31,17 +23,15 @@ ExprId TigTransformer::add_node_input_expr(Tig::Module &module, NodeId node_id, 
       return module.node_input_expr_ids(node_id)[port];
     }
   }
-  const auto &name = module.node_output_name(input.node_id, input.port_idx);
-  const auto index = module.signals.find_index(name);
-  const auto *shape = index ? module.signals.shape(*index) : nullptr;
-  const ExprId id = module.node_expr_graph(node_id).append(
+  const auto *shape = module.node_output_shape(input.node_id, input.port_idx);
+  auto &graph = module.node_expr_graph(node_id);
+  const auto shape_id =
+      shape ? graph.append_unpacked_shape(*shape) : ExprGraph::kInvalidUnpackedShapeId;
+  const ExprId id = graph.append(
       ExprGraph::Op::kInput,
       shape ? shape->unpacked_dims.front()
             : module.node_output_outer_dim(input.node_id, input.port_idx),
-      !shape && module.node_output_outer_sign(input.node_id, input.port_idx));
-  if (shape) {
-    module.node_expr_graph(node_id).set_unpacked_shape(id, *shape);
-  }
+      !shape && module.node_output_outer_sign(input.node_id, input.port_idx), {}, shape_id);
   module.node_inputs(node_id).push_back(input);
   module.node_input_expr_ids(node_id).push_back(id);
   return id;
@@ -108,27 +98,26 @@ bool TigTransformer::is_expr_graph_topological(const Tig::Module &module, NodeId
 EdgeRef TigTransformer::add_node_output_expr(Tig::Module &module, NodeId node_id, ExprId expr_id,
                                              std::string name) {
   const PortIndex port_idx = static_cast<PortIndex>(module.node_output_count(node_id));
-  module.append_node_output(node_id, name, module.node_expr_graph(node_id).outer_dim(expr_id),
-                            module.node_expr_graph(node_id).outer_sign(expr_id));
+  const auto &graph = module.node_expr_graph(node_id);
+  const auto *shape = graph.unpacked_shape(expr_id);
+  const auto shape_id =
+      shape ? module.append_unpacked_shape(*shape) : Tig::Module::kInvalidUnpackedShapeId;
+  module.append_node_output(node_id, name, graph.outer_dim(expr_id), graph.outer_sign(expr_id),
+                            true, shape_id);
   module.node_output_expr_ids(node_id).push_back(expr_id);
-  module.node_output_combs(node_id).push_back(true);
   if (!name.empty()) {
-    const auto &graph = module.node_expr_graph(node_id);
-    append_signal(module, name, graph.outer_dim(expr_id), graph.outer_sign(expr_id),
-                  graph.unpacked_shape(expr_id));
+    register_signal_name(module, name);
   }
   return {node_id, port_idx};
 }
 
-std::string TigTransformer::create_temporary_name(Tig::Module &module) const {
+std::string TigTransformer::generate_temporary_name(Tig::Module &module) const {
   return naming_.transformer_temporary_signal_prefix +
          std::to_string(module.transform_name_count++);
 }
 
-void TigTransformer::append_signal(Tig::Module &module, const std::string &name,
-                                   SignalWidth outer_dim, bool outer_sign,
-                                   const UnpackedShape *shape) {
-  if (!module.signals.append(name, outer_dim, outer_sign, shape)) {
+void TigTransformer::register_signal_name(Tig::Module &module, const std::string &name) {
+  if (!module.register_signal_name(name)) {
     diagnostics_.error(DiagnosticId::kDuplicateSignalName, name);
   }
 }

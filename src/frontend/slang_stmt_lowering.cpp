@@ -50,20 +50,18 @@ public:
     const auto &symbol = stmt.symbol;
     const std::string name = lower_symbol_name(symbol, context_.special_symbols);
     builder_.add_local_variable(name);
-    if (const auto *init = symbol.getInitializer()) {
-      ExprId expr_id = build_expr(*init, builder_.get_expr_builder(), context_);
-      if (symbol.getType().isUnpackedArray()) {
-        expr_id = builder_.get_expr_builder().create_sequence(kInvalidExprId, expr_id, expr_id);
-      }
-      builder_.get_expr_builder().update_value(name, expr_id);
+    auto &expr_builder = builder_.get_expr_builder();
+    const auto *init = symbol.getInitializer();
+    ExprId expr_id = init ? build_expr(*init, expr_builder, context_)
+                          : build_unknown(symbol.getType(), expr_builder, context_);
+    if (symbol.getType().isUnpackedArray()) {
+      expr_id = expr_builder.create_sequence_with_base(expr_id, kInvalidExprId,
+                                                       expr_builder.unpacked_shape_id(expr_id));
+    }
+    expr_builder.update_value(name, expr_id);
+    if (init) {
       builder_.scheduled_assignments()[name] = expr_id;
       builder_.add_output(name, false, expr_id);
-    } else {
-      ExprId expr_id = build_unknown(symbol.getType(), builder_.get_expr_builder(), context_);
-      if (symbol.getType().isUnpackedArray()) {
-        expr_id = builder_.get_expr_builder().create_sequence(kInvalidExprId, expr_id, expr_id);
-      }
-      builder_.get_expr_builder().update_value(name, expr_id);
     }
   }
 

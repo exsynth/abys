@@ -3,7 +3,10 @@ module top (
   input [3:0] b,
   output  logic [3:0] q);
 
-  logic [3:0] abys_transformer_tmp0;
+  logic \abys_transformer_tmp0[0] ;
+  logic \abys_transformer_tmp0[1] ;
+  logic \abys_transformer_tmp0[2] ;
+  logic \abys_transformer_tmp0[3] ;
   logic \abys_transformer_tmp1[0] ;
   logic \abys_transformer_tmp1[1] ;
   logic \abys_transformer_tmp1[2] ;
@@ -15,23 +18,23 @@ module top (
 
 
   always @(*) begin
-    abys_transformer_tmp0[0] = \abys_transformer_tmp1[0] ;
-    abys_transformer_tmp0[0] = abys_transformer_tmp0[0];
+    \abys_transformer_tmp0[0]  = \abys_transformer_tmp1[0] ;
+    \abys_transformer_tmp0[0]  = \abys_transformer_tmp0[0] ;
   end
   always @(*) begin
-    abys_transformer_tmp0[1] = \abys_transformer_tmp1[1] ;
-    abys_transformer_tmp0[1] = \abys_transformer_tmp2[1] ;
+    \abys_transformer_tmp0[1]  = \abys_transformer_tmp1[1] ;
+    \abys_transformer_tmp0[1]  = \abys_transformer_tmp2[1] ;
   end
   always @(*) begin
-    abys_transformer_tmp0[2] = abys_transformer_tmp0[2];
-    abys_transformer_tmp0[2] = \abys_transformer_tmp2[2] ;
+    \abys_transformer_tmp0[2]  = \abys_transformer_tmp0[2] ;
+    \abys_transformer_tmp0[2]  = \abys_transformer_tmp2[2] ;
   end
   always @(*) begin
-    abys_transformer_tmp0[3] = abys_transformer_tmp0[3];
-    abys_transformer_tmp0[3] = abys_transformer_tmp0[3];
+    \abys_transformer_tmp0[3]  = \abys_transformer_tmp0[3] ;
+    \abys_transformer_tmp0[3]  = \abys_transformer_tmp0[3] ;
   end
   always @(*) begin
-    q = {abys_transformer_tmp0[3], abys_transformer_tmp0[2], abys_transformer_tmp0[1], abys_transformer_tmp0[0]};
+    q = {\abys_transformer_tmp0[3] , \abys_transformer_tmp0[2] , \abys_transformer_tmp0[1] , \abys_transformer_tmp0[0] };
   end
   always @(*) begin
     \abys_transformer_tmp1[0]  = a[0];

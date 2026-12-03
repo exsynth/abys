@@ -11,16 +11,15 @@
 
 namespace abys::ir {
 
-std::vector<EdgeRef> TigTransformer::create_memory_writes(Tig::Module &module, NodeId op_id,
+std::vector<EdgeRef> TigTransformer::create_memory_writes(Tig::Module &module, EdgeRef source,
                                                           ExprId sequence_id) {
+  const NodeId op_id = source.node_id;
   assert(module.node_kind(op_id) == Tig::Module::NodeKind::kOp);
   assert(module.node_expr_graph(op_id).op(sequence_id) == ExprGraph::Op::kSequence);
   ExprBuilder builder(module.node_expr_graph(op_id), diagnostics_);
-  std::vector<SignalWidth> full_extents;
-  if (const auto *shape = module.node_expr_graph(op_id).unpacked_shape(sequence_id)) {
-    full_extents = shape->unpacked_dims;
-  }
-  assert(!full_extents.empty());
+  const auto *shape = module.node_expr_graph(op_id).unpacked_shape(sequence_id);
+  assert(shape);
+  const auto full_extents = shape->unpacked_dims;
   struct LocalWrite {
     EdgeRef enable;
     EdgeRef data;
@@ -42,22 +41,21 @@ std::vector<EdgeRef> TigTransformer::create_memory_writes(Tig::Module &module, N
       return;
     }
     const auto expr_operands = module.node_expr_graph(op_id).operands(id);
-    if (module.node_expr_graph(op_id).op(id) == ExprGraph::Op::kSequence) {
+    const auto op = module.node_expr_graph(op_id).op(id);
+    if (op == ExprGraph::Op::kSequence) {
       assert(!expr_operands.empty());
       for (size_t operand = 1; operand < expr_operands.size(); ++operand) {
         self(self, expr_operands[operand], enable);
       }
       return;
     }
-    if (module.node_expr_graph(op_id).op(id) == ExprGraph::Op::kMux ||
-        module.node_expr_graph(op_id).op(id) == ExprGraph::Op::kUnpackedMux) {
+    if (op == ExprGraph::Op::kMux || op == ExprGraph::Op::kUnpackedMux) {
       const ExprId condition = expr_operands.at(0);
       self(self, expr_operands.at(1), conjunction(enable, condition));
       self(self, expr_operands.at(2), conjunction(enable, builder.create_logical_not(condition)));
       return;
     }
-    if (module.node_expr_graph(op_id).op(id) == ExprGraph::Op::kCase ||
-        module.node_expr_graph(op_id).op(id) == ExprGraph::Op::kUnpackedCase) {
+    if (op == ExprGraph::Op::kCase || op == ExprGraph::Op::kUnpackedCase) {
       const ExprId selector = expr_operands.at(0);
       ExprId unmatched = ExprGraph::constant_1;
       size_t operand = 1;
@@ -102,18 +100,19 @@ std::vector<EdgeRef> TigTransformer::create_memory_writes(Tig::Module &module, N
     std::vector<EdgeRef> region_refs;
     for (size_t operand = 0; operand < region.size(); operand += 2) {
       region_refs.push_back(
-          add_node_output_expr(module, op_id, region[operand], create_temporary_name(module)));
+          add_node_output_expr(module, op_id, region[operand], generate_temporary_name(module)));
       region_refs.push_back(add_node_output_expr(module, op_id, region[operand + 1]));
     }
     local_writes.push_back(
-        {add_node_output_expr(module, op_id, enable, create_temporary_name(module)),
-         add_node_output_expr(module, op_id, data, create_temporary_name(module)),
+        {add_node_output_expr(module, op_id, enable, generate_temporary_name(module)),
+         add_node_output_expr(module, op_id, data, generate_temporary_name(module)),
          std::move(region_refs), std::move(region_ranges)});
   };
   lower_update(lower_update, sequence_id, ExprGraph::constant_1);
 
   const SignalWidth outer_dim = module.node_expr_graph(op_id).outer_dim(sequence_id);
   const bool sign = module.node_expr_graph(op_id).outer_sign(sequence_id);
+  const auto shape_id = module.node_output_shape_id(op_id, source.port_idx);
   std::vector<EdgeRef> writes;
   for (auto &local : local_writes) {
     const NodeId write_id = module.append_node(Tig::Module::NodeKind::kMemoryWrite);
@@ -121,8 +120,7 @@ std::vector<EdgeRef> TigTransformer::create_memory_writes(Tig::Module &module, N
     module.node_inputs(write_id).insert(module.node_inputs(write_id).end(), local.region.begin(),
                                         local.region.end());
     module.node_memory_range_flags(write_id) = std::move(local.region_ranges);
-    module.append_node_output(write_id, "", outer_dim, sign);
-    module.node_output_combs(write_id).push_back(false);
+    module.append_node_output(write_id, "", outer_dim, sign, false, shape_id);
     writes.push_back({write_id, 0});
   }
   return writes;
@@ -191,8 +189,8 @@ bool TigTransformer::create_memory_reads(Tig::Module &module, NodeId op_id, Expr
               extent == 1 ? ExprGraph::constant_1
                           : expr_builder.find_or_create_const(
                                 extent, ExprBuilder::minimum_unsigned_width(extent), false);
-          region_refs.push_back(
-              add_node_output_expr(module, op_id, dimension->index, create_temporary_name(module)));
+          region_refs.push_back(add_node_output_expr(module, op_id, dimension->index,
+                                                     generate_temporary_name(module)));
           region_refs.push_back(add_node_output_expr(module, op_id, extent_id));
         }
         std::vector<EdgeRef> read_inputs;
@@ -206,7 +204,7 @@ bool TigTransformer::create_memory_reads(Tig::Module &module, NodeId op_id, Expr
           region_ranges = module.node_memory_range_flags(source_id);
         } else {
           const auto ren = add_node_output_expr(module, op_id, ExprGraph::constant_1,
-                                                create_temporary_name(module));
+                                                generate_temporary_name(module));
           read_inputs = {ren, input};
         }
         if (extends_read && region_ranges.back()) {
@@ -217,7 +215,7 @@ bool TigTransformer::create_memory_reads(Tig::Module &module, NodeId op_id, Expr
           const ExprId new_index = module.node_output_expr_ids(op_id).at(new_index_ref.port_idx);
           const ExprId combined_index = expr_builder.create_add(old_index, new_index);
           read_inputs[read_inputs.size() - 2] =
-              add_node_output_expr(module, op_id, combined_index, create_temporary_name(module));
+              add_node_output_expr(module, op_id, combined_index, generate_temporary_name(module));
           read_inputs.back() = region_refs.at(1);
           region_ranges.back() = new_region_ranges.front();
           region_refs.erase(region_refs.begin(), region_refs.begin() + 2);
@@ -229,10 +227,12 @@ bool TigTransformer::create_memory_reads(Tig::Module &module, NodeId op_id, Expr
         const NodeId memory_read_id = module.append_node(Tig::Module::NodeKind::kMemoryRead);
         module.node_inputs(memory_read_id) = std::move(read_inputs);
         module.node_memory_range_flags(memory_read_id) = std::move(region_ranges);
-        module.append_node_output(memory_read_id, "",
-                                  module.node_expr_graph(op_id).outer_dim(read_id),
-                                  module.node_expr_graph(op_id).outer_sign(read_id));
-        module.node_output_combs(memory_read_id).push_back(true);
+        const auto *shape = module.node_expr_graph(op_id).unpacked_shape(read_id);
+        const auto shape_id =
+            shape ? module.append_unpacked_shape(*shape) : Tig::Module::kInvalidUnpackedShapeId;
+        module.append_node_output(
+            memory_read_id, "", module.node_expr_graph(op_id).outer_dim(read_id),
+            module.node_expr_graph(op_id).outer_sign(read_id), true, shape_id);
         pending_reads.push_back({read_id, memory_read_id});
         return true;
       }
@@ -289,11 +289,9 @@ void TigTransformer::infer_memory() {
       for (const auto &pending : pending_reads) {
         module.node_expr_graph(op_id).set_op(pending.id, ExprGraph::Op::kInput);
         module.node_expr_graph(op_id).set_operands(pending.id, {});
-        const std::string name = create_temporary_name(module);
+        const std::string name = generate_temporary_name(module);
         module.node_output_name(pending.node_id, 0) = name;
-        const auto &graph = module.node_expr_graph(op_id);
-        append_signal(module, name, graph.outer_dim(pending.id), graph.outer_sign(pending.id),
-                      graph.unpacked_shape(pending.id));
+        register_signal_name(module, name);
         module.node_inputs(op_id).push_back({pending.node_id, 0});
         module.node_input_expr_ids(op_id).push_back(pending.id);
       }
@@ -314,7 +312,7 @@ void TigTransformer::infer_memory() {
         const auto op_id = source.node_id;
         assert(module.node_kind(op_id) == Tig::Module::NodeKind::kOp);
         const ExprId root = module.node_output_expr_ids(op_id).at(source.port_idx);
-        const auto root_writes = create_memory_writes(module, source.node_id, root);
+        const auto root_writes = create_memory_writes(module, source, root);
         writes.insert(writes.end(), root_writes.begin(), root_writes.end());
         module.node_output_expr_ids(source.node_id)[source.port_idx] = kInvalidExprId;
         modified_ops[source.node_id] = true;
@@ -327,8 +325,8 @@ void TigTransformer::infer_memory() {
         const NodeId group_id = module.append_node(Tig::Module::NodeKind::kMemoryWriteGroup);
         module.node_inputs(group_id) = std::move(writes);
         module.append_node_output(group_id, "", module.node_output_outer_dim(memory_id, 0),
-                                  module.node_output_outer_sign(memory_id, 0));
-        module.node_output_combs(group_id).push_back(false);
+                                  module.node_output_outer_sign(memory_id, 0), false,
+                                  module.node_output_shape_id(memory_id, 0));
         module.node_inputs(memory_id)[0] = {group_id, 0};
       }
     }

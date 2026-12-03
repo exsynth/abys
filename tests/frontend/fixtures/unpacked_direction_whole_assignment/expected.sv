@@ -8,8 +8,8 @@ module top (
   output  logic [7:0] result_1_2,
   output  logic [7:0] result_1_3);
 
-  logic [7:0] source [0:1] [0:1];
   logic [7:0] target [0:1] [0:1];
+  logic [7:0] source [0:1] [0:1];
 
 
   always @(*)   begin

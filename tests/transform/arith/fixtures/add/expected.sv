@@ -5,7 +5,6 @@ module top (
 
   logic [3:0] abys_transformer_tmp0;
   logic [3:0] abys_transformer_tmp1;
-  logic [3:0] abys_transformer_tmp2;
   logic abys_transformer_tmp3;
   logic abys_transformer_tmp4;
   logic abys_transformer_tmp5;
@@ -18,6 +17,7 @@ module top (
   logic abys_transformer_tmp13;
   logic abys_transformer_tmp14;
   logic abys_transformer_tmp15;
+  logic [3:0] abys_transformer_tmp2;
 
 
   always @(*)   begin

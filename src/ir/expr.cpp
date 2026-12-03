@@ -9,7 +9,8 @@ ExprGraph::ExprGraph()
     : next_op_indices_{}, operators_(builtin_constant_count, Op::kConst),
       op_indices_{constant_0, constant_1, constant_x, constant_z},
       outer_dims_(builtin_constant_count, 1), outer_signs_(builtin_constant_count, false),
-      operands_(builtin_constant_count), unpacked_shape_ids_(builtin_constant_count, kInvalidShape),
+      operands_(builtin_constant_count),
+      unpacked_shape_ids_(builtin_constant_count, kInvalidUnpackedShapeId),
       constant_values_{"1'b0", "1'b1", "1'bx", "1'bz"} {
   next_op_indices_[static_cast<size_t>(Op::kConst)] = builtin_constant_count;
 }
@@ -35,7 +36,8 @@ const std::vector<ExprId> &ExprGraph::operands(ExprId id) const {
 }
 
 ExprId ExprGraph::append(ExprGraph::Op op, SignalWidth outer_dim, bool outer_sign,
-                         std::vector<ExprId> operands) {
+                         std::vector<ExprId> operands, UnpackedShapeId shape_id) {
+  assert(shape_id == kInvalidUnpackedShapeId || shape_id < unpacked_shapes_.size());
   assert(operators_.size() < kInvalidExprId);
   const ExprId id = static_cast<ExprId>(operators_.size());
   operators_.push_back(ExprGraph::Op::kCount);
@@ -43,21 +45,19 @@ ExprId ExprGraph::append(ExprGraph::Op op, SignalWidth outer_dim, bool outer_sig
   outer_dims_.push_back(outer_dim);
   outer_signs_.push_back(outer_sign);
   operands_.push_back(std::move(operands));
-  unpacked_shape_ids_.push_back(kInvalidShape);
+  unpacked_shape_ids_.push_back(shape_id);
   set_op(id, op);
   return id;
 }
 
 ExprId ExprGraph::append_copy(const ExprGraph &source, ExprId old_id,
                               std::vector<ExprId> operands) {
-  const auto kind = source.operators_[old_id];
-  const auto id =
-      append(kind, source.outer_dims_[old_id], source.outer_signs_[old_id], std::move(operands));
-  if (this == &source) {
-    copy_unpacked_shape(id, old_id);
-  } else if (const auto *shape = source.unpacked_shape(old_id)) {
-    set_unpacked_shape(id, *shape);
+  auto shape_id = source.unpacked_shape_id(old_id);
+  if (this != &source && shape_id != kInvalidUnpackedShapeId) {
+    shape_id = append_unpacked_shape(*source.unpacked_shape_by_id(shape_id));
   }
+  const auto id = append(source.operators_[old_id], source.outer_dims_[old_id],
+                         source.outer_signs_[old_id], std::move(operands), shape_id);
   copy_operator_payload(id, source, old_id);
   return id;
 }
@@ -66,10 +66,7 @@ void ExprGraph::replace_with(ExprId id, ExprId source) {
   [[maybe_unused]] const auto *destination_shape = unpacked_shape(id);
   [[maybe_unused]] const auto *source_shape = unpacked_shape(source);
   assert(destination_shape == source_shape ||
-         (destination_shape && source_shape &&
-          destination_shape->unpacked_dims == source_shape->unpacked_dims &&
-          destination_shape->inner_dim == source_shape->inner_dim &&
-          destination_shape->inner_sign == source_shape->inner_sign));
+         (destination_shape && source_shape && *destination_shape == *source_shape));
   set_op(id, operators_[source]);
   outer_dims_[id] = outer_dims_[source];
   outer_signs_[id] = outer_signs_[source];
@@ -119,22 +116,27 @@ void ExprGraph::set_operands(ExprId id, std::vector<ExprId> operands) {
 }
 
 const UnpackedShape *ExprGraph::unpacked_shape(ExprId id) const {
-  if (id == kInvalidExprId) {
-    return nullptr;
-  }
-  const auto shape_id = unpacked_shape_ids_[id];
-  return shape_id == kInvalidShape ? nullptr : &unpacked_shapes_[shape_id];
+  return unpacked_shape_by_id(unpacked_shape_id(id));
 }
 
-void ExprGraph::set_unpacked_shape(ExprId id, UnpackedShape shape) {
-  assert(unpacked_shapes_.size() < kInvalidShape);
-  const auto shape_id = static_cast<UnpackedShapeId>(unpacked_shapes_.size());
+bool ExprGraph::has_unpacked_shape(ExprId id) const {
+  return unpacked_shape_id(id) != kInvalidUnpackedShapeId;
+}
+
+ExprGraph::UnpackedShapeId ExprGraph::unpacked_shape_id(ExprId id) const {
+  return id == kInvalidExprId ? kInvalidUnpackedShapeId : unpacked_shape_ids_[id];
+}
+
+const UnpackedShape *ExprGraph::unpacked_shape_by_id(UnpackedShapeId id) const {
+  assert(id == kInvalidUnpackedShapeId || id < unpacked_shapes_.size());
+  return id == kInvalidUnpackedShapeId ? nullptr : &unpacked_shapes_[id];
+}
+
+ExprGraph::UnpackedShapeId ExprGraph::append_unpacked_shape(UnpackedShape shape) {
+  assert(unpacked_shapes_.size() < kInvalidUnpackedShapeId);
+  const auto id = static_cast<UnpackedShapeId>(unpacked_shapes_.size());
   unpacked_shapes_.push_back(std::move(shape));
-  unpacked_shape_ids_[id] = shape_id;
-}
-
-void ExprGraph::copy_unpacked_shape(ExprId id, ExprId source) {
-  unpacked_shape_ids_[id] = unpacked_shape_ids_[source];
+  return id;
 }
 
 const std::string &ExprGraph::constant_value(ExprId id) const {

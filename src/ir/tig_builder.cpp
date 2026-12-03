@@ -21,14 +21,10 @@ void TigBuilder::set_top_module(std::string name) {
   design_.top_module_name = std::move(name);
 }
 
-std::string TigBuilder::generate_temporary_name() {
-  return naming_.builder_temporary_signal_prefix + std::to_string(temporary_name_count_++);
-}
-
-std::string TigBuilder::create_temporary_signal(ModuleId module_id, SignalWidth outer_dim,
-                                                bool outer_sign, const UnpackedShape *shape) {
-  std::string name = generate_temporary_name();
-  create_signal(module_id, name, outer_dim, outer_sign, shape);
+std::string TigBuilder::create_temporary_signal_name(ModuleId module_id) {
+  std::string name =
+      naming_.builder_temporary_signal_prefix + std::to_string(temporary_name_count_++);
+  register_signal_name(module_id, name);
   return name;
 }
 
@@ -81,15 +77,21 @@ ModuleId TigBuilder::create_module(std::string name) {
   return module_id;
 }
 
+Tig::Module::UnpackedShapeId TigBuilder::append_unpacked_shape(ModuleId module_id,
+                                                               UnpackedShape shape) {
+  return design_.modules[module_id].append_unpacked_shape(std::move(shape));
+}
+
 NodeId TigBuilder::create_module_input(ModuleId module_id, std::string name, SignalWidth outer_dim,
-                                       bool outer_sign, const UnpackedShape *shape) {
+                                       bool outer_sign, Tig::Module::UnpackedShapeId shape_id) {
   Module &module = design_.modules[module_id];
-  if (!module.input_ports.append(name, outer_dim, outer_sign, shape)) {
+  if (!module.input_ports.append(name, outer_dim, outer_sign,
+                                 module.unpacked_shape_by_id(shape_id))) {
     diagnostics_.error(DiagnosticId::kDuplicateSignalName, name);
     return kInvalidNodeId;
   }
   NodeId node_id = create_node(module_id, NodeKind::kPi);
-  module.append_node_output(node_id, name, outer_dim, outer_sign);
+  module.append_node_output(node_id, name, outer_dim, outer_sign, false, shape_id);
   add_signal(module_id, std::move(name), {node_id, 0});
   return node_id;
 }
@@ -110,10 +112,8 @@ NodeId TigBuilder::create_module_output(ModuleId module_id, std::string name, Si
   return node_id;
 }
 
-void TigBuilder::create_signal(ModuleId module_id, std::string name, SignalWidth outer_dim,
-                               bool outer_sign, const UnpackedShape *shape) {
-  Module &module = design_.modules[module_id];
-  if (!module.signals.append(name, outer_dim, outer_sign, shape)) {
+void TigBuilder::register_signal_name(ModuleId module_id, const std::string &name) {
+  if (!design_.modules[module_id].register_signal_name(name)) {
     diagnostics_.error(DiagnosticId::kDuplicateSignalName, name);
   }
 }
@@ -192,7 +192,8 @@ void TigBuilder::finalize_node_inputs(ModuleId module_id, NodeId node_id) {
 }
 
 PortIndex TigBuilder::add_node_output(ModuleId module_id, NodeId node_id, std::string name,
-                                      SignalWidth outer_dim, bool outer_sign, ExprId expr_id,
+                                      SignalWidth outer_dim, bool outer_sign,
+                                      Tig::Module::UnpackedShapeId shape_id, ExprId expr_id,
                                       bool comb) {
   Module &module = design_.modules[module_id];
   const PortIndex port_idx = static_cast<PortIndex>(module.node_output_count(node_id));
@@ -211,8 +212,8 @@ PortIndex TigBuilder::add_node_output(ModuleId module_id, NodeId node_id, std::s
           module.node_output_name(current_node_id, it->second.port_idx).clear();
         }
         NodeId multi_driver_id = create_multi_driver(module_id);
-        module.append_node_output(multi_driver_id, std::move(name), outer_dim, outer_sign);
-        module.node_output_combs(multi_driver_id).push_back(false);
+        module.append_node_output(multi_driver_id, std::move(name), outer_dim, outer_sign, false,
+                                  shape_id);
         add_node_input(module_id, multi_driver_id, it->second.node_id, it->second.port_idx);
         it->second = EdgeRef{multi_driver_id, 0};
       }
@@ -222,22 +223,23 @@ PortIndex TigBuilder::add_node_output(ModuleId module_id, NodeId node_id, std::s
       final_name = std::move(name);
     }
   }
-  module.append_node_output(node_id, std::move(final_name), outer_dim, outer_sign);
+  module.append_node_output(node_id, std::move(final_name), outer_dim, outer_sign, comb, shape_id);
   if (module.node_kind(node_id) == NodeKind::kOp) {
     module.node_output_expr_ids(node_id).push_back(expr_id);
   } else {
     assert(expr_id == kInvalidExprId);
   }
-  module.node_output_combs(node_id).push_back(comb);
   return port_idx;
 }
 
 PortIndex TigBuilder::add_node_output_expr(ModuleId module_id, NodeId node_id, std::string name,
                                            ExprId expr_id, bool comb) {
-  const Module &module = design_.modules[module_id];
-  return add_node_output(module_id, node_id, std::move(name),
-                         module.node_expr_graph(node_id).outer_dim(expr_id),
-                         module.node_expr_graph(node_id).outer_sign(expr_id), expr_id, comb);
+  const auto &graph = design_.modules[module_id].node_expr_graph(node_id);
+  const auto *shape = graph.unpacked_shape(expr_id);
+  const auto shape_id =
+      shape ? append_unpacked_shape(module_id, *shape) : Tig::Module::kInvalidUnpackedShapeId;
+  return add_node_output(module_id, node_id, std::move(name), graph.outer_dim(expr_id),
+                         graph.outer_sign(expr_id), shape_id, expr_id, comb);
 }
 
 ExprGraph &TigBuilder::get_expr_graph(ModuleId module_id, NodeId node_id) {
@@ -271,14 +273,9 @@ void TigBuilder::resolve_edge_writes(ModuleId module_id) {
 
   auto &module = design_.modules[module_id];
 
-  auto is_memory = [&](std::string_view name) {
-    const auto index = module.signals.find_index(name);
-    assert(index);
-    return module.signals.shape(*index) != nullptr;
-  };
-
   auto create_edge_state = [&](NodeKind kind, const PendingEdgeWrite &pending_edge_write,
-                               const EdgeRef &data_ref, const EdgeSpec &spec) -> EdgeRef {
+                               const EdgeRef &data_ref, const EdgeSpec &spec,
+                               Tig::Module::UnpackedShapeId shape_id) -> EdgeRef {
     assert(kind == NodeKind::kFf || kind == NodeKind::kMemory);
     NodeId state_id = create_node(module_id, kind);
     add_node_input(module_id, state_id, data_ref.node_id, data_ref.port_idx);
@@ -292,8 +289,7 @@ void TigBuilder::resolve_edge_writes(ModuleId module_id) {
                           pending_edge_write.reset_spec.outer_sign);
       module.node_reset_kind(state_id) = pending_edge_write.reset_kind;
     }
-    module.append_node_output(state_id, "", spec.outer_dim, spec.outer_sign);
-    module.node_output_combs(state_id).push_back(false);
+    module.append_node_output(state_id, "", spec.outer_dim, spec.outer_sign, false, shape_id);
     return EdgeRef{state_id, 0};
   };
 
@@ -315,9 +311,10 @@ void TigBuilder::resolve_edge_writes(ModuleId module_id) {
       continue;
     }
     const auto spec = get_edge_spec(module_id, it->second);
-    const NodeKind state_kind =
-        is_memory(pending_edge_writes[begin].name) ? NodeKind::kMemory : NodeKind::kFf;
     const EdgeRef old_head_ref = it->second;
+    const auto shape_id = module.node_output_shape_id(old_head_ref.node_id, old_head_ref.port_idx);
+    const NodeKind state_kind =
+        shape_id == Tig::Module::kInvalidUnpackedShapeId ? NodeKind::kFf : NodeKind::kMemory;
     const NodeKind old_head_kind = module.node_kind(old_head_ref.node_id);
     assert(old_head_kind == NodeKind::kOp || old_head_kind == NodeKind::kMultiDriver);
 
@@ -371,12 +368,12 @@ void TigBuilder::resolve_edge_writes(ModuleId module_id) {
           add_node_input(module_id, multi_driver_id, pending_edge_write.node_id,
                          pending_edge_write.port_idx);
         }
-        module.append_node_output(multi_driver_id, "", spec.outer_dim, spec.outer_sign);
-        module.node_output_combs(multi_driver_id).push_back(false);
+        module.append_node_output(multi_driver_id, "", spec.outer_dim, spec.outer_sign, false,
+                                  shape_id);
         data_ref = EdgeRef{multi_driver_id, 0};
       }
-      state_refs.push_back(
-          create_edge_state(state_kind, pending_edge_writes[cluster.front()], data_ref, spec));
+      state_refs.push_back(create_edge_state(state_kind, pending_edge_writes[cluster.front()],
+                                             data_ref, spec, shape_id));
     }
 
     EdgeRef state_ref;
@@ -387,8 +384,7 @@ void TigBuilder::resolve_edge_writes(ModuleId module_id) {
       for (const auto &input_ref : state_refs) {
         add_node_input(module_id, join_id, input_ref.node_id, input_ref.port_idx);
       }
-      module.append_node_output(join_id, "", spec.outer_dim, spec.outer_sign);
-      module.node_output_combs(join_id).push_back(false);
+      module.append_node_output(join_id, "", spec.outer_dim, spec.outer_sign, false, shape_id);
       state_ref = EdgeRef{join_id, 0};
     }
 
@@ -400,11 +396,8 @@ void TigBuilder::resolve_edge_writes(ModuleId module_id) {
     } else {
       const auto outer_multi_driver_node_id = old_head_ref.node_id;
       assert(module.node_kind(outer_multi_driver_node_id) == NodeKind::kMultiDriver);
-      const auto index = module.signals.find_index(pending_edge_writes[begin].name);
-      assert(index);
-      const auto *shape = module.signals.shape(*index);
-      module.node_output_name(state_ref.node_id, state_ref.port_idx) = create_temporary_signal(
-          module_id, module.signals.outer_dim(*index), module.signals.outer_sign(*index), shape);
+      module.node_output_name(state_ref.node_id, state_ref.port_idx) =
+          create_temporary_signal_name(module_id);
       module.node_inputs(outer_multi_driver_node_id).clear();
       input_specs_[module_id][outer_multi_driver_node_id].clear();
       add_node_input(module_id, outer_multi_driver_node_id, state_ref.node_id, state_ref.port_idx);

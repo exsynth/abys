@@ -68,6 +68,8 @@ struct UnpackedShape {
     assert(!this->unpacked_dims.empty());
   }
 
+  bool operator==(const UnpackedShape &) const = default;
+
   SignalWidth flattened_width() const {
     SignalWidth result = inner_dim;
     for (SignalWidth dimension : unpacked_dims) {

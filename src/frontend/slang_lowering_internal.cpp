@@ -189,24 +189,24 @@ ExprId align_unpacked_array_directions(ExprId value, const slang::ast::Type &sou
 
   const SignalWidth size = static_cast<SignalWidth>(source_array.range.width());
   const SignalShape element_shape = get_signal_shape(source_array.elementType, diagnostics);
-  SignalWidth element_width;
-  bool element_sign;
-  get_outer_dim_and_sign(source_array.elementType, element_width, element_sign, diagnostics);
+  const auto *unpacked_shape = element_shape.unpacked_shape();
+  const auto shape_id = unpacked_shape ? expr_builder.append_unpacked_shape(*unpacked_shape)
+                                       : ir::ExprGraph::kInvalidUnpackedShapeId;
   std::vector<ExprId> elements;
   elements.reserve(size);
   for (SignalWidth i = 0; i < size; ++i) {
     const ExprId index =
         expr_builder.find_or_create_const(i, ExprBuilder::minimum_unsigned_width(i), false);
     ExprId element = expr_builder.create_unpacked_select(
-        value, index, 0, static_cast<BitIndex>(size - 1), element_width, element_sign,
-        element_shape.unpacked_dims(), element_shape.inner_dim(), element_shape.inner_sign());
+        value, index, 0, static_cast<BitIndex>(size - 1), element_shape.outer_dim,
+        element_shape.outer_sign, shape_id);
     element = align_unpacked_array_directions(element, source_array.elementType,
                                               target_array.elementType, expr_builder, diagnostics);
     elements.push_back(element);
   }
   const SignalShape result_shape = get_signal_shape(target_type, diagnostics);
-  return expr_builder.create_gather(std::move(elements), result_shape.unpacked_dims(),
-                                    result_shape.inner_dim(), result_shape.inner_sign());
+  return expr_builder.create_gather(
+      std::move(elements), expr_builder.append_unpacked_shape(*result_shape.unpacked_shape()));
 }
 
 } // namespace abys::frontend

@@ -80,17 +80,16 @@ std::vector<NodeId> TigTransformer::extract_arithmetic(Tig::Module &module) {
       const NodeId arithmetic_id = module.append_node(Tig::Module::NodeKind::kOp);
       for (ExprId operand : operands) {
         const auto source =
-            add_node_output_expr(module, op_id, operand, create_temporary_name(module));
+            add_node_output_expr(module, op_id, operand, generate_temporary_name(module));
         add_node_input_expr(module, arithmetic_id, source);
       }
       const ExprId root =
           module.node_expr_graph(arithmetic_id)
               .append(op, outer_dim, sign, module.node_input_expr_ids(arithmetic_id));
-      const std::string output_name = create_temporary_name(module);
-      module.append_node_output(arithmetic_id, output_name, outer_dim, sign);
+      const std::string output_name = generate_temporary_name(module);
+      module.append_node_output(arithmetic_id, output_name, outer_dim, sign, true);
       module.node_output_expr_ids(arithmetic_id).push_back(root);
-      module.node_output_combs(arithmetic_id).push_back(true);
-      append_signal(module, output_name, outer_dim, sign);
+      register_signal_name(module, output_name);
 
       arithmetic_ids.push_back(arithmetic_id);
       replacements[id] = add_node_input_expr(module, op_id, {arithmetic_id, 0});
@@ -189,7 +188,7 @@ bool TigTransformer::map_arithmetic(Tig::Module &module, NodeId node_id,
     const ExprId selected = builder.create_static_range(
         module.node_output_expr_ids(source.node_id)[source.port_idx], bit, 1, false);
     mapped_inputs.push_back(
-        add_node_output_expr(module, source.node_id, selected, create_temporary_name(module)));
+        add_node_output_expr(module, source.node_id, selected, generate_temporary_name(module)));
   }
 
   assert(module.node_output_count(node_id) == 1);
@@ -197,17 +196,16 @@ bool TigTransformer::map_arithmetic(Tig::Module &module, NodeId node_id,
   const auto word_outer_dim = module.node_output_outer_dim(node_id, 0);
   const auto word_sign = module.node_output_outer_sign(node_id, 0);
   module.set_node_kind(node_id, Tig::Module::NodeKind::kBoundNetwork);
-  module.node_name(node_id) = create_temporary_name(module);
+  module.node_name(node_id) = generate_temporary_name(module);
   module.node_inputs(node_id) = std::move(mapped_inputs);
   module.clear_node_outputs(node_id);
-  module.node_output_combs(node_id).clear();
   module.node_bound_network(node_id) = std::move(mapped);
   module.node_cell_library(node_id) = library;
   assert(outer_dim <= std::numeric_limits<PortIndex>::max());
   for (SignalWidth bit = 0; bit < outer_dim; ++bit) {
-    const std::string name = create_temporary_name(module);
-    module.append_node_output(node_id, name, 1, false);
-    append_signal(module, name, 1, false);
+    const std::string name = generate_temporary_name(module);
+    module.append_node_output(node_id, name, 1, false, true);
+    register_signal_name(module, name);
   }
 
   const NodeId fold_id = module.append_node(Tig::Module::NodeKind::kFold);
@@ -216,8 +214,7 @@ bool TigTransformer::map_arithmetic(Tig::Module &module, NodeId node_id,
   for (SignalWidth bit = 0; bit < outer_dim; ++bit) {
     module.node_inputs(fold_id).push_back({node_id, static_cast<PortIndex>(bit)});
   }
-  module.append_node_output(fold_id, word_name, word_outer_dim, word_sign);
-  module.node_output_combs(fold_id).push_back(true);
+  module.append_node_output(fold_id, word_name, word_outer_dim, word_sign, true);
   return true;
 }
 

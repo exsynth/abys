@@ -24,9 +24,6 @@ public:
   ExprBuilder(ExprGraph &graph, Diagnostics &diagnostics);
   explicit ExprBuilder(const ExprBuilder &parent);
 
-  static ExprId get_constant_zero();
-  static ExprId get_constant_one();
-
   ExprGraph::Op get_op(ExprId id) const { return graph_.op(id); }
   const auto &get_operands(ExprId id) const { return graph_.operands(id); }
   SignalWidth get_outer_dim(ExprId id) const;
@@ -34,9 +31,10 @@ public:
   bool is_sequence(ExprId id) const;
 
   ExprId find_or_create_input(std::string name, SignalWidth width, bool sign);
-  ExprId find_or_create_unpacked_input(std::string name,
-                                       const std::vector<SignalWidth> &unpacked_dims,
-                                       SignalWidth inner_dim, bool inner_sign);
+  ExprGraph::UnpackedShapeId append_unpacked_shape(UnpackedShape shape);
+  ExprGraph::UnpackedShapeId unpacked_shape_id(ExprId id) const;
+  const UnpackedShape *unpacked_shape_by_id(ExprGraph::UnpackedShapeId id) const;
+  ExprId find_or_create_unpacked_input(std::string name, const UnpackedShape &shape);
   ExprId find_or_create_const(std::string value, SignalWidth width, bool sign);
   ExprId find_or_create_const(BitIndex index, SignalWidth width, bool sign);
   static SignalWidth minimum_unsigned_width(BitIndex index);
@@ -109,46 +107,35 @@ public:
   static PackedArrayRange get_packed_array_range(BitIndex left, BitIndex right, BitIndex array_left,
                                                  BitIndex array_right, SignalWidth element_width);
   ExprId create_unpacked_range(ExprId data, BitIndex left, BitIndex right, BitIndex array_left,
-                               BitIndex array_right, std::vector<SignalWidth> unpacked_dims,
-                               SignalWidth inner_dim, bool inner_sign);
+                               BitIndex array_right, ExprGraph::UnpackedShapeId shape_id);
   ExprId create_unpacked_range(ExprId data, ExprId base, SignalWidth width,
-                               std::vector<SignalWidth> unpacked_dims, SignalWidth inner_dim,
-                               bool inner_sign);
+                               ExprGraph::UnpackedShapeId shape_id);
   ExprId create_unpacked_part_select(ExprId data, ExprId base, SignalWidth slice_width,
                                      bool indexed_up, BitIndex array_left, BitIndex array_right,
-                                     std::vector<SignalWidth> unpacked_dims, SignalWidth inner_dim,
-                                     bool inner_sign);
+                                     ExprGraph::UnpackedShapeId shape_id);
 
-  ExprId create_gather(std::vector<ExprId> operands, std::vector<SignalWidth> unpacked_dims,
-                       SignalWidth inner_dim, bool inner_sign);
-  ExprId create_unpacked_concat(std::vector<ExprId> operands,
-                                std::vector<SignalWidth> unpacked_dims, SignalWidth inner_dim,
-                                bool inner_sign);
+  ExprId create_gather(std::vector<ExprId> operands, ExprGraph::UnpackedShapeId shape_id);
+  ExprId create_unpacked_concat(std::vector<ExprId> operands, ExprGraph::UnpackedShapeId shape_id);
   ExprId create_unpacked_flatten(ExprId data);
-  ExprId create_unpacked_fold(ExprId data, std::vector<SignalWidth> unpacked_dims,
-                              SignalWidth inner_dim, bool inner_sign);
-  ExprId create_sequence(ExprId next, ExprId base, std::vector<SignalWidth> unpacked_dims,
-                         SignalWidth width, bool sign);
+  ExprId create_unpacked_fold(ExprId data, ExprGraph::UnpackedShapeId shape_id);
+  ExprId create_sequence_with_base(ExprId next, ExprId base, ExprGraph::UnpackedShapeId shape_id);
   ExprId create_sequence(ExprId current, ExprId next);
-  ExprId create_sequence(ExprId current, ExprId next, ExprId unpacked_shape_source);
+  ExprId create_sequence(ExprId current, ExprId next, ExprGraph::UnpackedShapeId shape_id);
   ExprId create_masked_assign(ExprId current, ExprId next, const AffineIndex &base,
                               SignalWidth slice_width, SignalWidth width, bool sign);
 
   ExprId unpacked_assign_select(ExprId next, ExprId index, BitIndex left, BitIndex right,
-                                std::vector<SignalWidth> unpacked_dims, SignalWidth inner_dim,
-                                bool inner_sign);
+                                ExprGraph::UnpackedShapeId shape_id);
   ExprId unpacked_assign_range(ExprId next, BitIndex left, BitIndex right, BitIndex array_left,
-                               BitIndex array_right, std::vector<SignalWidth> unpacked_dims,
-                               SignalWidth inner_dim, bool inner_sign);
+                               BitIndex array_right, ExprGraph::UnpackedShapeId shape_id);
   ExprId unpacked_assign_part_select(ExprId next, ExprId base, SignalWidth slice_width,
                                      bool indexed_up, BitIndex left, BitIndex right,
-                                     std::vector<SignalWidth> unpacked_dims, SignalWidth inner_dim,
-                                     bool inner_sign);
+                                     ExprGraph::UnpackedShapeId shape_id);
 
-  ExprId create_unpacked_select(ExprId data, ExprId index, BitIndex left, BitIndex right,
-                                SignalWidth width, bool sign,
-                                std::vector<SignalWidth> unpacked_dims = {},
-                                SignalWidth inner_dim = 0, bool inner_sign = false);
+  ExprId
+  create_unpacked_select(ExprId data, ExprId index, BitIndex left, BitIndex right,
+                         SignalWidth width, bool sign,
+                         ExprGraph::UnpackedShapeId shape_id = ExprGraph::kInvalidUnpackedShapeId);
 
   ExprId create_call(SubrId subr_id, std::string name, std::vector<ExprId> operands,
                      SignalWidth width, bool sign);
@@ -180,6 +167,9 @@ private:
   std::shared_ptr<abys::util::StringMap<ExprId>> input_map_ =
       std::make_shared<abys::util::StringMap<ExprId>>();
 
+  ExprId find_named_value(std::string_view name) const;
+  ExprId create_input(std::string name, SignalWidth width, bool sign,
+                      ExprGraph::UnpackedShapeId shape_id);
   ExprId create_unary_reduce(ExprGraph::Op op, ExprId operand);
   ExprId create_unary(ExprGraph::Op op, ExprId operand);
   ExprId create_nary(ExprGraph::Op op, std::vector<ExprId> operands);
@@ -191,11 +181,9 @@ private:
   ExprId create_select(ExprId data, ExprId index, BitIndex msb, BitIndex lsb);
   ExprId create_range(ExprId data, const AffineIndex &base, SignalWidth width, bool sign);
   void set_affine_index(ExprId id, const AffineIndex &index);
-  ExprId create_unpacked_assign(ExprId next, ExprId index, std::vector<SignalWidth> unpacked_dims,
-                                SignalWidth inner_dim, bool inner_sign);
+  ExprId create_unpacked_assign(ExprId next, ExprId index, ExprGraph::UnpackedShapeId shape_id);
   ExprId create_unpacked_range_assign(ExprId next, ExprId base, SignalWidth slice_width,
-                                      std::vector<SignalWidth> unpacked_dims, SignalWidth inner_dim,
-                                      bool inner_sign);
+                                      ExprGraph::UnpackedShapeId shape_id);
   static BitIndex normalize_packed_index(BitIndex index, BitIndex msb, BitIndex lsb);
   ExprId normalize_packed_index_expr(ExprId index, BitIndex msb, BitIndex lsb,
                                      BitIndex index_offset = 0);

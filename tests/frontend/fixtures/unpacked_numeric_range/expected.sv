@@ -10,11 +10,11 @@ module top (
   output  logic [7:0] descending_down_1,
   output  logic [7:0] size_one);
 
-  logic [7:0] ascending [0:3];
-  logic [7:0] descending [0:3];
-  logic [7:0] ascending_up [0:1];
-  logic [7:0] descending_down [0:1];
   logic [7:0] one [0:0];
+  logic [7:0] descending_down [0:1];
+  logic [7:0] ascending_up [0:1];
+  logic [7:0] descending [0:3];
+  logic [7:0] ascending [0:3];
 
 
   always @(*)   begin

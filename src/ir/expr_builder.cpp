@@ -120,43 +120,44 @@ bool ExprBuilder::is_sequence(ExprId id) const {
   return graph_.op(id) == ExprGraph::Op::kSequence;
 }
 
-ExprId ExprBuilder::get_constant_zero() {
-  return ExprGraph::constant_0;
-}
-ExprId ExprBuilder::get_constant_one() {
-  return ExprGraph::constant_1;
+ExprId ExprBuilder::find_or_create_input(std::string name, SignalWidth width, bool sign) {
+  if (const ExprId existing = find_named_value(name); existing != kInvalidExprId) {
+    assert(!graph_.has_unpacked_shape(existing));
+    assert(graph_.outer_dim(existing) == width);
+    assert(graph_.outer_sign(existing) == sign);
+    return existing;
+  }
+  return create_input(std::move(name), width, sign, ExprGraph::kInvalidUnpackedShapeId);
 }
 
-ExprId ExprBuilder::find_or_create_input(std::string name, SignalWidth width, bool sign) {
-  const ExprId current = get_current_value(name);
-  if (current != kInvalidExprId) {
-    return current;
-  }
-  const auto it = input_map_->find(name);
-  if (it != input_map_->end()) {
-    return it->second;
-  }
-  const ExprId id = graph_.append(ExprGraph::Op::kInput, width, sign);
+ExprId ExprBuilder::create_input(std::string name, SignalWidth width, bool sign,
+                                 ExprGraph::UnpackedShapeId shape_id) {
+  const ExprId id = graph_.append(ExprGraph::Op::kInput, width, sign, {}, shape_id);
   name_map_[name] = id;
   input_map_->emplace(std::move(name), id);
   return id;
 }
 
-ExprId ExprBuilder::find_or_create_unpacked_input(std::string name,
-                                                  const std::vector<SignalWidth> &unpacked_dims,
-                                                  SignalWidth inner_dim, bool inner_sign) {
-  assert(!unpacked_dims.empty());
-  const ExprId current = get_current_value(name);
-  if (current != kInvalidExprId) {
-    return current;
+ExprGraph::UnpackedShapeId ExprBuilder::append_unpacked_shape(UnpackedShape shape) {
+  return graph_.append_unpacked_shape(std::move(shape));
+}
+
+ExprGraph::UnpackedShapeId ExprBuilder::unpacked_shape_id(ExprId id) const {
+  return graph_.unpacked_shape_id(id);
+}
+
+const UnpackedShape *ExprBuilder::unpacked_shape_by_id(ExprGraph::UnpackedShapeId id) const {
+  return graph_.unpacked_shape_by_id(id);
+}
+
+ExprId ExprBuilder::find_or_create_unpacked_input(std::string name, const UnpackedShape &shape) {
+  if (const ExprId existing = find_named_value(name); existing != kInvalidExprId) {
+    [[maybe_unused]] const auto *existing_shape = graph_.unpacked_shape(existing);
+    assert(existing_shape && *existing_shape == shape);
+    return existing;
   }
-  const auto input = input_map_->find(name);
-  if (input != input_map_->end()) {
-    return input->second;
-  }
-  const ExprId id = find_or_create_input(std::move(name), unpacked_dims.front(), false);
-  graph_.set_unpacked_shape(id, {unpacked_dims, inner_dim, inner_sign});
-  return id;
+  const auto outer_dim = shape.unpacked_dims.front();
+  return create_input(std::move(name), outer_dim, false, graph_.append_unpacked_shape(shape));
 }
 
 ExprId ExprBuilder::find_or_create_const(std::string value, SignalWidth width, bool sign) {
@@ -361,9 +362,7 @@ ExprId ExprBuilder::create_mux(ExprId cond, ExprId then, ExprId else_id) {
     assert(else_id == kInvalidExprId);
   }
   if (then_shape != nullptr && else_shape != nullptr) {
-    assert(then_shape->unpacked_dims == else_shape->unpacked_dims);
-    assert(then_shape->inner_dim == else_shape->inner_dim);
-    assert(then_shape->inner_sign == else_shape->inner_sign);
+    assert(*then_shape == *else_shape);
   }
   const UnpackedShape *unpacked_shape = then_shape != nullptr ? then_shape : else_shape;
   SignalWidth outer_dim;
@@ -383,11 +382,8 @@ ExprId ExprBuilder::create_mux(ExprId cond, ExprId then, ExprId else_id) {
     return ExprGraph::constant_0;
   }
   const auto op = unpacked_shape ? ExprGraph::Op::kUnpackedMux : ExprGraph::Op::kMux;
-  const ExprId id = graph_.append(op, outer_dim, sign, {cond, then, else_id});
-  if (unpacked_shape != nullptr) {
-    graph_.copy_unpacked_shape(id, then_shape ? then : else_id);
-  }
-  return id;
+  return graph_.append(op, outer_dim, sign, {cond, then, else_id},
+                       graph_.unpacked_shape_id(then_shape ? then : else_id));
 }
 
 ExprId ExprBuilder::create_list(std::vector<ExprId> operands) {
@@ -457,9 +453,7 @@ ExprId ExprBuilder::create_case(ExprId selector, std::vector<ExprId> case_values
     }
     assert(!has_packed_data);
     if (unpacked_shape != nullptr) {
-      assert(shape->unpacked_dims == unpacked_shape->unpacked_dims);
-      assert(shape->inner_dim == unpacked_shape->inner_dim);
-      assert(shape->inner_sign == unpacked_shape->inner_sign);
+      assert(*shape == *unpacked_shape);
     } else {
       unpacked_shape = shape;
       shape_source = data_id;
@@ -488,11 +482,8 @@ ExprId ExprBuilder::create_case(ExprId selector, std::vector<ExprId> case_values
   }
   assert(!is_first);
   const auto op = unpacked_shape ? ExprGraph::Op::kUnpackedCase : ExprGraph::Op::kCase;
-  const ExprId id = graph_.append(op, outer_dim, sign, std::move(operands));
-  if (unpacked_shape != nullptr) {
-    graph_.copy_unpacked_shape(id, shape_source);
-  }
-  return id;
+  return graph_.append(op, outer_dim, sign, std::move(operands),
+                       graph_.unpacked_shape_id(shape_source));
 }
 
 ExprId ExprBuilder::create_convert(ExprId operand, SignalWidth width, bool sign) {
@@ -580,9 +571,8 @@ ExprId ExprBuilder::create_packed_array_select(ExprId data, ExprId index, BitInd
   return create_range(data, base, element_width, sign);
 }
 ExprId ExprBuilder::create_reverse(ExprId data) {
-  const ExprId id = create_unary(ExprGraph::Op::kReverse, data);
-  graph_.copy_unpacked_shape(id, data);
-  return id;
+  return graph_.append(ExprGraph::Op::kReverse, graph_.outer_dim(data), graph_.outer_sign(data),
+                       {data}, graph_.unpacked_shape_id(data));
 }
 
 ExprId ExprBuilder::create_static_range(ExprId data, SignalWidth offset, SignalWidth width,
@@ -720,73 +710,62 @@ ExprBuilder::PackedArrayRange ExprBuilder::get_packed_array_range(BitIndex left,
 }
 
 ExprId ExprBuilder::create_unpacked_range(ExprId data, ExprId base, SignalWidth width,
-                                          std::vector<SignalWidth> unpacked_dims,
-                                          SignalWidth inner_dim, bool inner_sign) {
+                                          ExprGraph::UnpackedShapeId shape_id) {
+  assert(shape_id != ExprGraph::kInvalidUnpackedShapeId);
   if (width == get_outer_dim(data)) {
     const auto base_value = try_evaluate(base);
     if (base_value && *base_value == 0) {
       return data;
     }
   }
-  const ExprId id = graph_.append(ExprGraph::Op::kUnpackedRange, width, false, {data, base});
-  graph_.set_unpacked_shape(id, {std::move(unpacked_dims), inner_dim, inner_sign});
-  return id;
+  return graph_.append(ExprGraph::Op::kUnpackedRange, width, false, {data, base}, shape_id);
 }
 
 ExprId ExprBuilder::create_unpacked_range(ExprId data, BitIndex left, BitIndex right,
                                           BitIndex array_left, BitIndex array_right,
-                                          std::vector<SignalWidth> unpacked_dims,
-                                          SignalWidth inner_dim, bool inner_sign) {
+                                          ExprGraph::UnpackedShapeId shape_id) {
   const BitIndex left_pos = normalize_unpacked_index(left, array_left, array_right);
   const BitIndex right_pos = normalize_unpacked_index(right, array_left, array_right);
   const BitIndex low_pos = std::min(left_pos, right_pos);
   const ExprId base = find_or_create_const(low_pos, minimum_unsigned_width(low_pos), false);
   const SignalWidth width = static_cast<SignalWidth>(std::abs(left_pos - right_pos) + 1);
-  return create_unpacked_range(data, base, width, std::move(unpacked_dims), inner_dim, inner_sign);
+  return create_unpacked_range(data, base, width, shape_id);
 }
 
 ExprId ExprBuilder::create_unpacked_part_select(ExprId data, ExprId base, SignalWidth slice_width,
                                                 bool indexed_up, BitIndex array_left,
                                                 BitIndex array_right,
-                                                std::vector<SignalWidth> unpacked_dims,
-                                                SignalWidth inner_dim, bool inner_sign) {
+                                                ExprGraph::UnpackedShapeId shape_id) {
   assert(slice_width > 0);
   assert(slice_width <= static_cast<SignalWidth>(std::numeric_limits<BitIndex>::max()));
   const BitIndex index_offset = indexed_up ? 0 : -static_cast<BitIndex>(slice_width - 1);
   base = normalize_unpacked_index_expr(base, array_left, array_right, index_offset);
-  return create_unpacked_range(data, base, slice_width, std::move(unpacked_dims), inner_dim,
-                               inner_sign);
+  return create_unpacked_range(data, base, slice_width, shape_id);
 }
 
 ExprId ExprBuilder::create_gather(std::vector<ExprId> operands,
-                                  std::vector<SignalWidth> unpacked_dims, SignalWidth inner_dim,
-                                  bool inner_sign) {
+                                  ExprGraph::UnpackedShapeId shape_id) {
   assert(!operands.empty());
-  assert(!unpacked_dims.empty());
-  assert(inner_dim > 0);
+  [[maybe_unused]] const auto *shape = graph_.unpacked_shape_by_id(shape_id);
+  assert(shape && shape->inner_dim > 0);
   const SignalWidth width = operands.size();
-  const ExprId id = graph_.append(ExprGraph::Op::kGather, width, false, std::move(operands));
-  graph_.set_unpacked_shape(id, {std::move(unpacked_dims), inner_dim, inner_sign});
-  return id;
+  return graph_.append(ExprGraph::Op::kGather, width, false, std::move(operands), shape_id);
 }
 
 ExprId ExprBuilder::create_unpacked_concat(std::vector<ExprId> operands,
-                                           std::vector<SignalWidth> unpacked_dims,
-                                           SignalWidth inner_dim, bool inner_sign) {
+                                           ExprGraph::UnpackedShapeId shape_id) {
+  const auto *shape = graph_.unpacked_shape_by_id(shape_id);
+  assert(shape);
   assert(!operands.empty());
-  assert(!unpacked_dims.empty());
-  assert(unpacked_dims.front() > 0);
-  assert(inner_dim > 0);
-  const ExprId id = graph_.append(ExprGraph::Op::kUnpackedConcat, unpacked_dims.front(), false,
-                                  std::move(operands));
-  graph_.set_unpacked_shape(id, {std::move(unpacked_dims), inner_dim, inner_sign});
-  return id;
+  assert(shape->unpacked_dims.front() > 0);
+  assert(shape->inner_dim > 0);
+  return graph_.append(ExprGraph::Op::kUnpackedConcat, shape->unpacked_dims.front(), false,
+                       std::move(operands), shape_id);
 }
 
 ExprId ExprBuilder::create_unpacked_flatten(ExprId data) {
   const auto *unpacked_shape = graph_.unpacked_shape(data);
   assert(unpacked_shape != nullptr);
-  assert(!unpacked_shape->unpacked_dims.empty());
   assert(unpacked_shape->inner_dim > 0);
   assert(graph_.outer_dim(data) == unpacked_shape->unpacked_dims.front());
   const SignalWidth width = unpacked_shape->flattened_width();
@@ -795,81 +774,61 @@ ExprId ExprBuilder::create_unpacked_flatten(ExprId data) {
   return id;
 }
 
-ExprId ExprBuilder::create_unpacked_fold(ExprId data, std::vector<SignalWidth> unpacked_dims,
-                                         SignalWidth inner_dim, bool inner_sign) {
-  assert(!unpacked_dims.empty());
-  assert(inner_dim > 0);
-  UnpackedShape shape{std::move(unpacked_dims), inner_dim, inner_sign};
-  assert(graph_.outer_dim(data) == shape.flattened_width());
-  const ExprId id =
-      graph_.append(ExprGraph::Op::kUnpackedFold, shape.unpacked_dims.front(), false, {data});
-  graph_.set_unpacked_shape(id, std::move(shape));
-  return id;
+ExprId ExprBuilder::create_unpacked_fold(ExprId data, ExprGraph::UnpackedShapeId shape_id) {
+  const auto *shape = graph_.unpacked_shape_by_id(shape_id);
+  assert(shape);
+  assert(shape->inner_dim > 0);
+  assert(graph_.outer_dim(data) == shape->flattened_width());
+  return graph_.append(ExprGraph::Op::kUnpackedFold, shape->unpacked_dims.front(), false, {data},
+                       shape_id);
 }
 
-ExprId ExprBuilder::create_sequence(ExprId next, ExprId base,
-                                    std::vector<SignalWidth> unpacked_dims, SignalWidth width,
-                                    bool sign) {
+ExprId ExprBuilder::create_sequence_with_base(ExprId next, ExprId base,
+                                              ExprGraph::UnpackedShapeId shape_id) {
+  assert(shape_id != ExprGraph::kInvalidUnpackedShapeId);
   assert(next != kInvalidExprId);
-  const ExprId id = graph_.append(ExprGraph::Op::kSequence, graph_.outer_dim(next),
-                                  graph_.outer_sign(next), {base, next});
-  graph_.set_unpacked_shape(id, {std::move(unpacked_dims), width, sign});
-  return id;
+  return graph_.append(ExprGraph::Op::kSequence, graph_.outer_dim(next), graph_.outer_sign(next),
+                       {base, next}, shape_id);
 }
 
 ExprId ExprBuilder::create_sequence(ExprId current, ExprId next) {
   assert(current != kInvalidExprId);
+  return create_sequence(current, next, graph_.unpacked_shape_id(current));
+}
+
+ExprId ExprBuilder::create_sequence(ExprId current, ExprId next,
+                                    ExprGraph::UnpackedShapeId shape_id) {
+  if (current == kInvalidExprId) {
+    return create_sequence_with_base(next, kInvalidExprId, shape_id);
+  }
   assert(next != kInvalidExprId);
   assert(graph_.op(current) == ExprGraph::Op::kSequence);
   assert(graph_.outer_dim(next) == graph_.outer_dim(current));
-  std::vector<ExprId> operands = graph_.operands(current);
+  auto operands = graph_.operands(current);
   operands.push_back(next);
-  assert(graph_.unpacked_shape(current));
-  const ExprId id = graph_.append(ExprGraph::Op::kSequence, graph_.outer_dim(next),
-                                  graph_.outer_sign(next), std::move(operands));
-  graph_.copy_unpacked_shape(id, current);
-  return id;
-}
-
-ExprId ExprBuilder::create_sequence(ExprId current, ExprId next, ExprId unpacked_shape_source) {
-  assert(next != kInvalidExprId);
-  std::vector<ExprId> operands;
-  if (current != kInvalidExprId) {
-    assert(graph_.op(current) == ExprGraph::Op::kSequence);
-    assert(graph_.outer_dim(next) == graph_.outer_dim(current));
-    operands = graph_.operands(current);
-  } else {
-    operands.push_back(kInvalidExprId);
-  }
-  operands.push_back(next);
-  assert(graph_.unpacked_shape(unpacked_shape_source));
-  const ExprId id = graph_.append(ExprGraph::Op::kSequence, graph_.outer_dim(next),
-                                  graph_.outer_sign(next), std::move(operands));
-  graph_.copy_unpacked_shape(id, unpacked_shape_source);
-  return id;
+  assert(shape_id != ExprGraph::kInvalidUnpackedShapeId);
+  return graph_.append(ExprGraph::Op::kSequence, graph_.outer_dim(next), graph_.outer_sign(next),
+                       std::move(operands), shape_id);
 }
 ExprId ExprBuilder::create_unpacked_assign(ExprId next, ExprId index,
-                                           std::vector<SignalWidth> unpacked_dims,
-                                           SignalWidth inner_dim, bool inner_sign) {
-  assert(!unpacked_dims.empty());
-  const ExprId id =
-      graph_.append(ExprGraph::Op::kUnpackedAssign, unpacked_dims.front(), false, {next, index});
-  graph_.set_unpacked_shape(id, {std::move(unpacked_dims), inner_dim, inner_sign});
-  return id;
+                                           ExprGraph::UnpackedShapeId shape_id) {
+  const auto *shape = graph_.unpacked_shape_by_id(shape_id);
+  assert(shape);
+  return graph_.append(ExprGraph::Op::kUnpackedAssign, shape->unpacked_dims.front(), false,
+                       {next, index}, shape_id);
 }
 
 ExprId ExprBuilder::create_unpacked_range_assign(ExprId next, ExprId base, SignalWidth slice_width,
-                                                 std::vector<SignalWidth> unpacked_dims,
-                                                 SignalWidth inner_dim, bool inner_sign) {
-  assert(!unpacked_dims.empty());
+                                                 ExprGraph::UnpackedShapeId shape_id) {
+  const auto *shape = graph_.unpacked_shape_by_id(shape_id);
+  assert(shape);
   std::vector<ExprId> operands{next};
   if (base != kInvalidExprId) {
     operands.push_back(base);
   }
-  const auto id = graph_.append(ExprGraph::Op::kUnpackedRangeAssign, unpacked_dims.front(), false,
-                                std::move(operands));
+  const auto id = graph_.append(ExprGraph::Op::kUnpackedRangeAssign, shape->unpacked_dims.front(),
+                                false, std::move(operands), shape_id);
   graph_.set_slice_width(id, slice_width);
-  graph_.set_unpacked_shape(id, {std::move(unpacked_dims), inner_dim, inner_sign});
   return id;
 }
 ExprId ExprBuilder::create_masked_assign(ExprId current, ExprId next, const AffineIndex &base,
@@ -883,17 +842,15 @@ ExprId ExprBuilder::create_masked_assign(ExprId current, ExprId next, const Affi
 }
 
 ExprId ExprBuilder::unpacked_assign_select(ExprId next, ExprId index, BitIndex left, BitIndex right,
-                                           std::vector<SignalWidth> unpacked_dims,
-                                           SignalWidth inner_dim, bool inner_sign) {
+                                           ExprGraph::UnpackedShapeId shape_id) {
   const ExprId pos =
       std::min(left, right) == 0 ? index : normalize_unpacked_index_expr(index, left, right);
-  return create_unpacked_assign(next, pos, std::move(unpacked_dims), inner_dim, inner_sign);
+  return create_unpacked_assign(next, pos, shape_id);
 }
 
 ExprId ExprBuilder::unpacked_assign_range(ExprId next, BitIndex left, BitIndex right,
                                           BitIndex array_left, BitIndex array_right,
-                                          std::vector<SignalWidth> unpacked_dims,
-                                          SignalWidth inner_dim, bool inner_sign) {
+                                          ExprGraph::UnpackedShapeId shape_id) {
   BitIndex left_pos = normalize_unpacked_index(left, array_left, array_right);
   BitIndex right_pos = normalize_unpacked_index(right, array_left, array_right);
   if (left_pos > right_pos) {
@@ -901,8 +858,7 @@ ExprId ExprBuilder::unpacked_assign_range(ExprId next, BitIndex left, BitIndex r
     std::swap(left_pos, right_pos);
   }
   const SignalWidth range_width = right_pos - left_pos + 1;
-  const auto id = create_unpacked_range_assign(next, kInvalidExprId, range_width,
-                                               std::move(unpacked_dims), inner_dim, inner_sign);
+  const auto id = create_unpacked_range_assign(next, kInvalidExprId, range_width, shape_id);
   assert(left_pos >= 0);
   graph_.set_unpacked_range_assign_base(id, left_pos);
   return id;
@@ -910,14 +866,12 @@ ExprId ExprBuilder::unpacked_assign_range(ExprId next, BitIndex left, BitIndex r
 
 ExprId ExprBuilder::unpacked_assign_part_select(ExprId next, ExprId base, SignalWidth slice_width,
                                                 bool indexed_up, BitIndex left, BitIndex right,
-                                                std::vector<SignalWidth> unpacked_dims,
-                                                SignalWidth inner_dim, bool inner_sign) {
+                                                ExprGraph::UnpackedShapeId shape_id) {
   assert(slice_width > 0);
   assert(slice_width <= static_cast<SignalWidth>(std::numeric_limits<BitIndex>::max()));
   const BitIndex index_offset = indexed_up ? 0 : -static_cast<BitIndex>(slice_width - 1);
   const ExprId base_id = normalize_unpacked_index_expr(base, left, right, index_offset);
-  return create_unpacked_range_assign(next, base_id, slice_width, std::move(unpacked_dims),
-                                      inner_dim, inner_sign);
+  return create_unpacked_range_assign(next, base_id, slice_width, shape_id);
 }
 
 ExprId ExprBuilder::create_call(SubrId subr_id, std::string name, std::vector<ExprId> operands,
@@ -933,16 +887,11 @@ ExprId ExprBuilder::create_both_edge(ExprId operand) {
 
 ExprId ExprBuilder::create_unpacked_select(ExprId data, ExprId index, BitIndex left, BitIndex right,
                                            SignalWidth width, bool sign,
-                                           std::vector<SignalWidth> unpacked_dims,
-                                           SignalWidth inner_dim, bool inner_sign) {
+                                           ExprGraph::UnpackedShapeId shape_id) {
   if (std::min(left, right) != 0) {
     index = normalize_unpacked_index_expr(index, left, right);
   }
-  const ExprId id = graph_.append(ExprGraph::Op::kUnpackedSelect, width, sign, {data, index});
-  if (!unpacked_dims.empty()) {
-    graph_.set_unpacked_shape(id, {std::move(unpacked_dims), inner_dim, inner_sign});
-  }
-  return id;
+  return graph_.append(ExprGraph::Op::kUnpackedSelect, width, sign, {data, index}, shape_id);
 }
 
 ExprId ExprBuilder::get_current_value(std::string_view name) const {
@@ -952,6 +901,16 @@ ExprId ExprBuilder::get_current_value(std::string_view name) const {
   }
   return kInvalidExprId;
 }
+
+ExprId ExprBuilder::find_named_value(std::string_view name) const {
+  const ExprId current = get_current_value(name);
+  if (current != kInvalidExprId) {
+    return current;
+  }
+  const auto input = input_map_->find(name);
+  return input == input_map_->end() ? kInvalidExprId : input->second;
+}
+
 void ExprBuilder::update_value(std::string name, ExprId id) {
   name_map_.insert_or_assign(std::move(name), id);
 }

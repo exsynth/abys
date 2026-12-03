@@ -2,8 +2,12 @@ module top (
   input [1:0] data [0:2],
   output  logic [5:0] y);
 
-  logic [1:0] reversed [0:2];
-  logic [5:0] abys_transformer_tmp0;
+  logic \reversed[0][0] ;
+  logic \reversed[0][1] ;
+  logic \reversed[1][0] ;
+  logic \reversed[1][1] ;
+  logic \reversed[2][0] ;
+  logic \reversed[2][1] ;
   logic \abys_transformer_tmp1[0] ;
   logic \abys_transformer_tmp1[1] ;
   logic \abys_transformer_tmp1[2] ;
@@ -25,7 +29,7 @@ module top (
     logic abys_dumper_tmp25;
     logic abys_dumper_tmp26;
     logic abys_dumper_tmp27;
-    abys_dumper_tmp10 = {reversed[2][1], reversed[2][0], reversed[1][1], reversed[1][0], reversed[0][1], reversed[0][0]};
+    abys_dumper_tmp10 = {\reversed[2][1] , \reversed[2][0] , \reversed[1][1] , \reversed[1][0] , \reversed[0][1] , \reversed[0][0] };
     abys_dumper_tmp11[0] = {abys_dumper_tmp10}[0 +: 2];
     abys_dumper_tmp11[1] = {abys_dumper_tmp10}[2 +: 2];
     abys_dumper_tmp11[2] = {abys_dumper_tmp10}[4 +: 2];
@@ -44,15 +48,15 @@ module top (
     abys_dumper_tmp25 = ((abys_dumper_tmp21 >> (2'b11)) & {1{1'b1}});
     abys_dumper_tmp26 = ((abys_dumper_tmp21 >> (3'b100)) & {1{1'b1}});
     abys_dumper_tmp27 = ((abys_dumper_tmp21 >> (3'b101)) & {1{1'b1}});
-    reversed[0][0] = abys_dumper_tmp22;
-    reversed[0][1] = abys_dumper_tmp23;
-    reversed[1][0] = abys_dumper_tmp24;
-    reversed[1][1] = abys_dumper_tmp25;
-    reversed[2][0] = abys_dumper_tmp26;
-    reversed[2][1] = abys_dumper_tmp27;
+    \reversed[0][0]  = abys_dumper_tmp22;
+    \reversed[0][1]  = abys_dumper_tmp23;
+    \reversed[1][0]  = abys_dumper_tmp24;
+    \reversed[1][1]  = abys_dumper_tmp25;
+    \reversed[2][0]  = abys_dumper_tmp26;
+    \reversed[2][1]  = abys_dumper_tmp27;
   end
   always @(*) begin
-    y = {reversed[2][1], reversed[2][0], reversed[1][1], reversed[1][0], reversed[0][1], reversed[0][0]};
+    y = {\reversed[2][1] , \reversed[2][0] , \reversed[1][1] , \reversed[1][0] , \reversed[0][1] , \reversed[0][0] };
   end
   always @(*) begin
     \abys_transformer_tmp1[0]  = data[0][0];

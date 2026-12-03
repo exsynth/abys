@@ -5,15 +5,15 @@ module top (
   input [7:0] write_data,
   output  logic [7:0] read_data);
 
-  logic [7:0] memory [0:7];
-  logic signed [3:0] abys_transformer_tmp0;
-  logic abys_transformer_tmp1;
-  logic [7:0] abys_transformer_tmp2 [0:0];
   logic signed [3:0] abys_transformer_tmp3;
   logic abys_transformer_tmp4;
   logic [7:0] abys_transformer_tmp5 [0:0];
+  logic signed [3:0] abys_transformer_tmp0;
+  logic abys_transformer_tmp1;
   logic signed [31:0] abys_transformer_tmp6;
   logic signed [31:0] abys_transformer_tmp7;
+  logic [7:0] memory [0:7];
+  logic [7:0] abys_transformer_tmp2 [0:0];
   logic [7:0] abys_transformer_tmp8;
 
 

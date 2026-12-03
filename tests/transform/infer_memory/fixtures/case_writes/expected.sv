@@ -6,16 +6,16 @@ module top (
   input [7:0] write_data,
   output  logic [7:0] read_data);
 
-  logic [7:0] memory [0:3];
-  logic [1:0] abys_transformer_tmp0;
-  logic abys_transformer_tmp1;
-  logic [7:0] abys_transformer_tmp2;
   logic [1:0] abys_transformer_tmp3;
   logic abys_transformer_tmp4;
   logic [7:0] abys_transformer_tmp5;
   logic [1:0] abys_transformer_tmp6;
   logic abys_transformer_tmp7;
   logic [7:0] abys_transformer_tmp8;
+  logic [1:0] abys_transformer_tmp0;
+  logic abys_transformer_tmp1;
+  logic [7:0] memory [0:3];
+  logic [7:0] abys_transformer_tmp2;
 
 
   always @(*)   begin

@@ -7,10 +7,6 @@ module top (
 
   logic [3:0] abys_transformer_tmp0;
   logic [3:0] abys_transformer_tmp1;
-  logic [3:0] abys_transformer_tmp2;
-  logic [3:0] abys_transformer_tmp3;
-  logic [3:0] abys_transformer_tmp4;
-  logic [3:0] abys_transformer_tmp5;
   logic abys_transformer_tmp6;
   logic abys_transformer_tmp7;
   logic abys_transformer_tmp8;
@@ -19,10 +15,8 @@ module top (
   logic abys_transformer_tmp11;
   logic abys_transformer_tmp12;
   logic abys_transformer_tmp13;
-  logic abys_transformer_tmp15;
-  logic abys_transformer_tmp16;
-  logic abys_transformer_tmp17;
-  logic abys_transformer_tmp18;
+  logic [3:0] abys_transformer_tmp3;
+  logic [3:0] abys_transformer_tmp4;
   logic abys_transformer_tmp19;
   logic abys_transformer_tmp20;
   logic abys_transformer_tmp21;
@@ -31,10 +25,16 @@ module top (
   logic abys_transformer_tmp24;
   logic abys_transformer_tmp25;
   logic abys_transformer_tmp26;
+  logic abys_transformer_tmp15;
+  logic abys_transformer_tmp16;
+  logic abys_transformer_tmp17;
+  logic abys_transformer_tmp18;
   logic abys_transformer_tmp28;
   logic abys_transformer_tmp29;
   logic abys_transformer_tmp30;
   logic abys_transformer_tmp31;
+  logic [3:0] abys_transformer_tmp2;
+  logic [3:0] abys_transformer_tmp5;
 
 
   always @(*)   begin

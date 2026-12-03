@@ -7,6 +7,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "abys/ir/expr.h"
@@ -79,6 +80,13 @@ public:
   std::string &node_output_name(NodeId id, PortIndex port);
   SignalWidth node_output_outer_dim(NodeId id, PortIndex port) const;
   bool node_output_outer_sign(NodeId id, PortIndex port) const;
+  using UnpackedShapeId = uint32_t;
+  static constexpr auto kInvalidUnpackedShapeId = std::numeric_limits<UnpackedShapeId>::max();
+  const UnpackedShape *node_output_shape(NodeId id, PortIndex port) const;
+  bool has_node_output_shape(NodeId id, PortIndex port) const;
+  UnpackedShapeId node_output_shape_id(NodeId id, PortIndex port) const;
+  const UnpackedShape *unpacked_shape_by_id(UnpackedShapeId id) const;
+  UnpackedShapeId append_unpacked_shape(UnpackedShape shape);
   const std::vector<bool> &node_output_combs(NodeId id) const;
   std::vector<bool> &node_output_combs(NodeId id);
 
@@ -87,10 +95,10 @@ public:
   void set_node_kind(NodeId id, NodeKind kind);
 
   // Output port updates.
-  void append_node_output(NodeId id, std::string name, SignalWidth outer_dim, bool outer_sign);
+  void append_node_output(NodeId id, std::string name, SignalWidth outer_dim, bool outer_sign,
+                          bool comb, UnpackedShapeId shape_id = kInvalidUnpackedShapeId);
   void clear_node_outputs(NodeId id);
-  void set_node_outputs(NodeId id, std::vector<std::string> names,
-                        std::vector<SignalWidth> outer_dims, std::vector<bool> outer_signs);
+  void set_node_bit_outputs(NodeId id, std::vector<std::string> names, std::vector<bool> combs);
 
   // kConstant literal.
   const std::string &node_constant_value(NodeId id) const;
@@ -137,12 +145,14 @@ public:
   std::string variant_suffix;
   uint64_t transform_name_count = 0;
 
-  // Names and declared shapes of ports and signals.
+  // Module port names and declared shapes.
   SignalTable input_ports;
   SignalTable output_ports;
-  SignalTable signals;
+  bool register_signal_name(const std::string &name);
 
 private:
+  std::unordered_set<std::string> signal_names_;
+
   using KindIndex = uint32_t;
 
   // Reserves the next payload index for this kind and initializes its fields.
@@ -158,7 +168,11 @@ private:
   std::vector<std::vector<std::string>> node_output_names_;
   std::vector<std::vector<SignalWidth>> node_output_outer_dims_;
   std::vector<std::vector<bool>> node_output_outer_signs_;
+  std::vector<std::vector<UnpackedShapeId>> node_output_shape_ids_;
   std::vector<std::vector<bool>> node_output_combs_;
+
+  // Indexed by UnpackedShapeId.
+  std::vector<UnpackedShape> node_output_shapes_;
 
   // Indexed by KindIndex within the corresponding kind.
   std::vector<std::string> instance_names_;
