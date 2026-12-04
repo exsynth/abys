@@ -7,11 +7,11 @@
 #include <limits>
 #include <memory>
 #include <string>
-#include <unordered_set>
+#include <string_view>
 #include <vector>
 
 #include "abys/ir/expr.h"
-#include "abys/ir/signal_table.h"
+#include "abys/ir/name_table.h"
 #include "abys/ir/type.h"
 
 namespace boop {
@@ -77,7 +77,7 @@ public:
   std::vector<EdgeRef> &node_inputs(NodeId id);
   PortIndex node_output_count(NodeId id) const;
   const std::string &node_output_name(NodeId id, PortIndex port) const;
-  std::string &node_output_name(NodeId id, PortIndex port);
+  NameId node_output_name_id(NodeId id, PortIndex port) const;
   SignalWidth node_output_outer_dim(NodeId id, PortIndex port) const;
   bool node_output_outer_sign(NodeId id, PortIndex port) const;
   using UnpackedShapeId = uint32_t;
@@ -95,10 +95,11 @@ public:
   void set_node_kind(NodeId id, NodeKind kind);
 
   // Output port updates.
-  void append_node_output(NodeId id, std::string name, SignalWidth outer_dim, bool outer_sign,
+  void append_node_output(NodeId id, NameId name_id, SignalWidth outer_dim, bool outer_sign,
                           bool comb, UnpackedShapeId shape_id = kInvalidUnpackedShapeId);
+  void set_node_output_name_id(NodeId id, PortIndex port, NameId name_id);
   void clear_node_outputs(NodeId id);
-  void set_node_bit_outputs(NodeId id, std::vector<std::string> names, std::vector<bool> combs);
+  void set_node_bit_outputs(NodeId id, std::vector<NameId> name_ids, std::vector<bool> combs);
 
   // kConstant literal.
   const std::string &node_constant_value(NodeId id) const;
@@ -145,13 +146,22 @@ public:
   std::string variant_suffix;
   uint64_t transform_name_count = 0;
 
-  // Module port names and declared shapes.
-  SignalTable input_ports;
-  SignalTable output_ports;
-  bool register_signal_name(const std::string &name);
+  // Declared module ports in interface order.
+  std::vector<NameId> input_port_name_ids;
+  std::vector<SignalWidth> input_port_outer_dims;
+  std::vector<bool> input_port_outer_signs;
+  std::vector<UnpackedShapeId> input_port_shape_ids;
+  std::vector<NameId> output_port_name_ids;
+  std::vector<SignalWidth> output_port_outer_dims;
+  std::vector<bool> output_port_outer_signs;
+  std::vector<UnpackedShapeId> output_port_shape_ids;
+
+  NameId intern_signal_name(std::string_view name);
+  NameId intern_signal_name(std::string_view name, bool &inserted);
+  const std::string &signal_name(NameId name_id) const;
 
 private:
-  std::unordered_set<std::string> signal_names_;
+  NameTable signal_names_;
 
   using KindIndex = uint32_t;
 
@@ -165,7 +175,7 @@ private:
   std::vector<NodeKind> node_kinds_;
   std::vector<KindIndex> node_kind_indices_;
   std::vector<std::vector<EdgeRef>> node_inputs_;
-  std::vector<std::vector<std::string>> node_output_names_;
+  std::vector<std::vector<NameId>> node_output_name_ids_;
   std::vector<std::vector<SignalWidth>> node_output_outer_dims_;
   std::vector<std::vector<bool>> node_output_outer_signs_;
   std::vector<std::vector<UnpackedShapeId>> node_output_shape_ids_;
@@ -205,7 +215,7 @@ struct Tig::Subroutine {
   ModuleId module_id = kInvalidModuleId;
   std::string name;
   std::string variant_suffix;
-  SignalTable inputs;
+  std::vector<std::string> input_names;
   std::vector<ExprId> input_expr_ids;
   std::vector<EdgeRef> captures;
   std::vector<ExprId> capture_expr_ids;

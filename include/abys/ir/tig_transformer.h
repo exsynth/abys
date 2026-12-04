@@ -49,7 +49,7 @@ private:
   EdgeRef add_node_output_expr(Tig::Module &module, NodeId node_id, ExprId expr_id,
                                std::string name = {});
   std::string generate_temporary_name(Tig::Module &module) const;
-  void register_signal_name(Tig::Module &module, const std::string &name);
+  NameId create_signal_name(Tig::Module &module, const std::string &name);
   static bool is_expr_graph_topological(const Tig::Module &module, NodeId node_id);
   static void clean_op_node(Tig::Module &module, NodeId node_id);
   static bool has_fixed_inputs(Tig::Module::NodeKind kind);

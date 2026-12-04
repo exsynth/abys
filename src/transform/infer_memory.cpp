@@ -120,7 +120,7 @@ std::vector<EdgeRef> TigTransformer::create_memory_writes(Tig::Module &module, E
     module.node_inputs(write_id).insert(module.node_inputs(write_id).end(), local.region.begin(),
                                         local.region.end());
     module.node_memory_range_flags(write_id) = std::move(local.region_ranges);
-    module.append_node_output(write_id, "", outer_dim, sign, false, shape_id);
+    module.append_node_output(write_id, kInvalidNameId, outer_dim, sign, false, shape_id);
     writes.push_back({write_id, 0});
   }
   return writes;
@@ -231,7 +231,7 @@ bool TigTransformer::create_memory_reads(Tig::Module &module, NodeId op_id, Expr
         const auto shape_id =
             shape ? module.append_unpacked_shape(*shape) : Tig::Module::kInvalidUnpackedShapeId;
         module.append_node_output(
-            memory_read_id, "", module.node_expr_graph(op_id).outer_dim(read_id),
+            memory_read_id, kInvalidNameId, module.node_expr_graph(op_id).outer_dim(read_id),
             module.node_expr_graph(op_id).outer_sign(read_id), true, shape_id);
         pending_reads.push_back({read_id, memory_read_id});
         return true;
@@ -289,9 +289,8 @@ void TigTransformer::infer_memory() {
       for (const auto &pending : pending_reads) {
         module.node_expr_graph(op_id).set_op(pending.id, ExprGraph::Op::kInput);
         module.node_expr_graph(op_id).set_operands(pending.id, {});
-        const std::string name = generate_temporary_name(module);
-        module.node_output_name(pending.node_id, 0) = name;
-        register_signal_name(module, name);
+        const auto name_id = create_signal_name(module, generate_temporary_name(module));
+        module.set_node_output_name_id(pending.node_id, 0, name_id);
         module.node_inputs(op_id).push_back({pending.node_id, 0});
         module.node_input_expr_ids(op_id).push_back(pending.id);
       }
@@ -324,7 +323,8 @@ void TigTransformer::infer_memory() {
       } else {
         const NodeId group_id = module.append_node(Tig::Module::NodeKind::kMemoryWriteGroup);
         module.node_inputs(group_id) = std::move(writes);
-        module.append_node_output(group_id, "", module.node_output_outer_dim(memory_id, 0),
+        module.append_node_output(group_id, kInvalidNameId,
+                                  module.node_output_outer_dim(memory_id, 0),
                                   module.node_output_outer_sign(memory_id, 0), false,
                                   module.node_output_shape_id(memory_id, 0));
         module.node_inputs(memory_id)[0] = {group_id, 0};

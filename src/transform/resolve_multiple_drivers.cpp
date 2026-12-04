@@ -161,14 +161,14 @@ void TigTransformer::resolve_multiple_drivers(Tig::Module &module) {
 
   const auto transfer_output_names = [&](const Replacements &replacements) {
     for (const auto &[source, replacement] : replacements) {
-      auto &source_name = module.node_output_name(source.first, source.second);
-      if (source_name.empty()) {
+      const auto name_id = module.node_output_name_id(source.first, source.second);
+      if (name_id == kInvalidNameId) {
         continue;
       }
       if (replacement.node_id != kInvalidNodeId) {
-        module.node_output_name(replacement.node_id, replacement.port_idx) = source_name;
+        module.set_node_output_name_id(replacement.node_id, replacement.port_idx, name_id);
       }
-      source_name.clear();
+      module.set_node_output_name_id(source.first, source.second, kInvalidNameId);
     }
   };
 

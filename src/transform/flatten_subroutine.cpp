@@ -50,7 +50,7 @@ void TigTransformer::flatten_subroutine() {
           continue;
         }
         const Tig::Subroutine &subr = design_.subroutines[subr_id];
-        if (expr_graph.operands(call_id).size() != subr.inputs.size()) {
+        if (expr_graph.operands(call_id).size() != subr.input_expr_ids.size()) {
           replace_call_with_zero(call_id, "call arity mismatch: " + expr_graph.call_name(call_id));
           continue;
         }
@@ -58,8 +58,7 @@ void TigTransformer::flatten_subroutine() {
         id_map.reserve(subr.expr_graph.size() + 1);
         id_map.emplace(kInvalidExprId, kInvalidExprId);
         bool call_valid = true;
-        assert(subr.inputs.size() == subr.input_expr_ids.size());
-        for (size_t j = 0; j < subr.inputs.size(); ++j) {
+        for (size_t j = 0; j < subr.input_expr_ids.size(); ++j) {
           id_map.emplace(subr.input_expr_ids[j], expr_graph.operands(call_id)[j]);
         }
         assert(subr.captures.size() == subr.capture_expr_ids.size());

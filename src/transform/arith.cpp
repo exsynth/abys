@@ -86,10 +86,9 @@ std::vector<NodeId> TigTransformer::extract_arithmetic(Tig::Module &module) {
       const ExprId root =
           module.node_expr_graph(arithmetic_id)
               .append(op, outer_dim, sign, module.node_input_expr_ids(arithmetic_id));
-      const std::string output_name = generate_temporary_name(module);
-      module.append_node_output(arithmetic_id, output_name, outer_dim, sign, true);
+      const auto name_id = create_signal_name(module, generate_temporary_name(module));
+      module.append_node_output(arithmetic_id, name_id, outer_dim, sign, true);
       module.node_output_expr_ids(arithmetic_id).push_back(root);
-      register_signal_name(module, output_name);
 
       arithmetic_ids.push_back(arithmetic_id);
       replacements[id] = add_node_input_expr(module, op_id, {arithmetic_id, 0});
@@ -192,7 +191,7 @@ bool TigTransformer::map_arithmetic(Tig::Module &module, NodeId node_id,
   }
 
   assert(module.node_output_count(node_id) == 1);
-  const auto word_name = module.node_output_name(node_id, 0);
+  const auto word_name_id = module.node_output_name_id(node_id, 0);
   const auto word_outer_dim = module.node_output_outer_dim(node_id, 0);
   const auto word_sign = module.node_output_outer_sign(node_id, 0);
   module.set_node_kind(node_id, Tig::Module::NodeKind::kBoundNetwork);
@@ -203,9 +202,8 @@ bool TigTransformer::map_arithmetic(Tig::Module &module, NodeId node_id,
   module.node_cell_library(node_id) = library;
   assert(outer_dim <= std::numeric_limits<PortIndex>::max());
   for (SignalWidth bit = 0; bit < outer_dim; ++bit) {
-    const std::string name = generate_temporary_name(module);
-    module.append_node_output(node_id, name, 1, false, true);
-    register_signal_name(module, name);
+    const auto name_id = create_signal_name(module, generate_temporary_name(module));
+    module.append_node_output(node_id, name_id, 1, false, true);
   }
 
   const NodeId fold_id = module.append_node(Tig::Module::NodeKind::kFold);
@@ -214,7 +212,7 @@ bool TigTransformer::map_arithmetic(Tig::Module &module, NodeId node_id,
   for (SignalWidth bit = 0; bit < outer_dim; ++bit) {
     module.node_inputs(fold_id).push_back({node_id, static_cast<PortIndex>(bit)});
   }
-  module.append_node_output(fold_id, word_name, word_outer_dim, word_sign, true);
+  module.append_node_output(fold_id, word_name_id, word_outer_dim, word_sign, true);
   return true;
 }
 

@@ -3,6 +3,7 @@
 #include <map>
 #include <span>
 #include <sstream>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -13,6 +14,32 @@
 
 namespace abys::ir {
 namespace {
+
+void emit_typed_name(std::ostream &os, std::string_view name, SignalWidth outer_dim,
+                     bool outer_sign, const UnpackedShape *shape) {
+  if (shape ? shape->inner_sign : outer_sign) {
+    os << "signed ";
+  }
+  if (const auto width = shape ? shape->inner_dim : outer_dim; width > 1) {
+    os << "[" << (width - 1) << ":0] ";
+  }
+  os << name;
+  if (shape) {
+    for (SignalWidth dim : shape->unpacked_dims) {
+      os << " [0:" << (dim - 1) << "]";
+    }
+  }
+}
+
+std::vector<SignalWidth> unpacked_indices(SignalWidth element,
+                                          std::span<const SignalWidth> dimensions) {
+  std::vector<SignalWidth> indices(dimensions.size());
+  for (size_t dimension = dimensions.size(); dimension-- > 0;) {
+    indices[dimension] = element % dimensions[dimension];
+    element /= dimensions[dimension];
+  }
+  return indices;
+}
 
 std::string format_memory_extent(const Tig::Module &module, EdgeRef ref, Diagnostics &diagnostics) {
   if (module.node_kind(ref.node_id) == Tig::Module::NodeKind::kConstant) {
@@ -184,31 +211,19 @@ void TigDumper::dump(std::ostream &os) const {
 }
 
 void TigDumper::emit_subroutine(const Subroutine &subroutine, std::ostream &os) const {
+  const auto &graph = subroutine.expr_graph;
   const std::string emitted_name = subroutine.name + subroutine.variant_suffix;
   os << "function automatic ";
-  if (subroutine.expr_graph.outer_sign(subroutine.output_expr_id)) {
-    os << "signed ";
-  }
-  if (subroutine.expr_graph.outer_dim(subroutine.output_expr_id) > 1) {
-    os << "[" << (subroutine.expr_graph.outer_dim(subroutine.output_expr_id) - 1) << ":0] ";
-  }
-  os << emitted_name << " (\n";
-  for (size_t i = 0; i < subroutine.inputs.size(); ++i) {
+  emit_typed_name(os, emitted_name, graph.outer_dim(subroutine.output_expr_id),
+                  graph.outer_sign(subroutine.output_expr_id), nullptr);
+  os << " (\n";
+  assert(subroutine.input_names.size() == subroutine.input_expr_ids.size());
+  for (size_t i = 0; i < subroutine.input_expr_ids.size(); ++i) {
     os << "  input ";
-    const auto *shape = subroutine.inputs.shape(i);
-    if (shape ? shape->inner_sign : subroutine.inputs.outer_sign(i)) {
-      os << "signed ";
-    }
-    if (const auto width = shape ? shape->inner_dim : subroutine.inputs.outer_dim(i); width > 1) {
-      os << "[" << (width - 1) << ":0] ";
-    }
-    os << subroutine.inputs.name(i);
-    if (shape) {
-      for (SignalWidth dim : shape->unpacked_dims) {
-        os << " [0:" << (dim - 1) << "]";
-      }
-    }
-    os << (i + 1 == subroutine.inputs.size() ? "\n" : ",\n");
+    const ExprId input = subroutine.input_expr_ids[i];
+    emit_typed_name(os, subroutine.input_names[i], graph.outer_dim(input), graph.outer_sign(input),
+                    graph.unpacked_shape(input));
+    os << (i + 1 == subroutine.input_expr_ids.size() ? "\n" : ",\n");
   }
   os << ");\n";
   emit_expr(emitted_name, false, false, subroutine.expr_graph, subroutine.output_expr_id, os, "  ",
@@ -238,95 +253,60 @@ void TigDumper::emit_output_binds(const Module &module, std::ostream &os) const 
     if (module.node_kind(node_id) != Module::NodeKind::kPo) {
       continue;
     }
-    const auto &port_name = module.output_ports.name(port++);
+    const auto port_name_id = module.output_port_name_ids[port++];
     const auto &inputs = module.node_inputs(node_id);
     assert(inputs.size() == 1);
     const auto &input_ref = inputs.front();
     if (input_ref.node_id == kInvalidNodeId) {
       continue;
     }
-    const auto &source_name = module.node_output_name(input_ref.node_id, input_ref.port_idx);
-    if (!source_name.empty() && source_name != port_name) {
-      os << "  assign " << port_name << " = " << source_name << ";\n";
+    const auto source_name_id = module.node_output_name_id(input_ref.node_id, input_ref.port_idx);
+    if (source_name_id != kInvalidNameId && source_name_id != port_name_id) {
+      os << "  assign " << module.signal_name(port_name_id) << " = "
+         << module.signal_name(source_name_id) << ";\n";
     }
   }
-  assert(port == module.output_ports.size());
+  assert(port == module.output_port_name_ids.size());
 }
 
 void TigDumper::emit_module_header(const Module &module, std::ostream &os) {
   os << "module " << module.name << module.variant_suffix << " (\n";
   bool first = true;
-  for (size_t port = 0; port < module.input_ports.size(); ++port) {
-    if (!first) {
-      os << ",\n";
-    }
-    first = false;
-    os << "  input ";
-    const auto *shape = module.input_ports.shape(port);
-    if (shape ? shape->inner_sign : module.input_ports.outer_sign(port)) {
-      os << "signed ";
-    }
-    if (const auto width = shape ? shape->inner_dim : module.input_ports.outer_dim(port);
-        width > 1) {
-      os << "[" << (width - 1) << ":0] ";
-    }
-    os << module.input_ports.name(port);
-    if (shape) {
-      for (SignalWidth dim : shape->unpacked_dims) {
-        os << " [0:" << (dim - 1) << "]";
+  const auto emit_ports = [&](std::string_view prefix, const std::vector<NameId> &name_ids,
+                              const std::vector<SignalWidth> &outer_dims,
+                              const std::vector<bool> &outer_signs,
+                              const std::vector<Module::UnpackedShapeId> &shape_ids) {
+    for (size_t port = 0; port < name_ids.size(); ++port) {
+      if (!first) {
+        os << ",\n";
       }
+      first = false;
+      os << prefix;
+      emit_typed_name(os, module.signal_name(name_ids[port]), outer_dims[port], outer_signs[port],
+                      module.unpacked_shape_by_id(shape_ids[port]));
     }
-  }
-  for (size_t port = 0; port < module.output_ports.size(); ++port) {
-    if (!first) {
-      os << ",\n";
-    }
-    first = false;
-    os << "  output ";
-    os << " logic ";
-    const auto *shape = module.output_ports.shape(port);
-    if (shape ? shape->inner_sign : module.output_ports.outer_sign(port)) {
-      os << "signed ";
-    }
-    if (const auto width = shape ? shape->inner_dim : module.output_ports.outer_dim(port);
-        width > 1) {
-      os << "[" << (width - 1) << ":0] ";
-    }
-    os << module.output_ports.name(port);
-    if (shape) {
-      for (SignalWidth dim : shape->unpacked_dims) {
-        os << " [0:" << (dim - 1) << "]";
-      }
-    }
-  }
+  };
+  emit_ports("  input ", module.input_port_name_ids, module.input_port_outer_dims,
+             module.input_port_outer_signs, module.input_port_shape_ids);
+  emit_ports("  output  logic ", module.output_port_name_ids, module.output_port_outer_dims,
+             module.output_port_outer_signs, module.output_port_shape_ids);
   os << ");\n\n";
 }
 
 void TigDumper::emit_signal_decls(const Module &module, std::ostream &os) {
-  std::unordered_set<std::string_view> declared_names;
-  declared_names.insert(module.input_ports.names().begin(), module.input_ports.names().end());
-  declared_names.insert(module.output_ports.names().begin(), module.output_ports.names().end());
+  std::unordered_set<NameId> declared_names(module.input_port_name_ids.begin(),
+                                            module.input_port_name_ids.end());
+  declared_names.insert(module.output_port_name_ids.begin(), module.output_port_name_ids.end());
   for (NodeId node = 0; node < module.size(); ++node) {
     for (PortIndex port = 0; port < module.node_output_count(node); ++port) {
-      const auto &name = module.node_output_name(node, port);
-      if (name.empty() || !declared_names.insert(name).second) {
+      const auto name_id = module.node_output_name_id(node, port);
+      if (name_id == kInvalidNameId || !declared_names.insert(name_id).second) {
         continue;
       }
       os << "  logic ";
-      const auto *shape = module.node_output_shape(node, port);
-      if (shape ? shape->inner_sign : module.node_output_outer_sign(node, port)) {
-        os << "signed ";
-      }
-      const auto width = shape ? shape->inner_dim : module.node_output_outer_dim(node, port);
-      if (width > 1) {
-        os << "[" << (width - 1) << ":0] ";
-      }
-      os << name;
-      if (shape) {
-        for (SignalWidth dimension : shape->unpacked_dims) {
-          os << " [0:" << (dimension - 1) << "]";
-        }
-      }
+      emit_typed_name(os, module.signal_name(name_id), module.node_output_outer_dim(node, port),
+                      module.node_output_outer_sign(node, port),
+                      module.node_output_shape(node, port));
       os << ";\n";
     }
   }
@@ -342,12 +322,12 @@ void TigDumper::emit_instances(const Module &module, std::ostream &os) const {
     const std::string inst = module.node_name(node_id);
     os << "  " << child.name << child.variant_suffix << " " << inst << " (\n";
     bool first = true;
-    for (size_t i = 0; i < child.input_ports.size(); ++i) {
+    for (size_t i = 0; i < child.input_port_name_ids.size(); ++i) {
       if (!first) {
         os << ",\n";
       }
       first = false;
-      const auto &port_name = child.input_ports.name(i);
+      const auto &port_name = child.signal_name(child.input_port_name_ids[i]);
       const auto &data_ref = module.node_inputs(node_id)[i];
       os << "    ." << port_name << "(";
       if (data_ref.node_id == kInvalidNodeId) {
@@ -360,12 +340,12 @@ void TigDumper::emit_instances(const Module &module, std::ostream &os) const {
       }
       os << ")";
     }
-    for (size_t i = 0; i < child.output_ports.size(); ++i) {
+    for (size_t i = 0; i < child.output_port_name_ids.size(); ++i) {
       if (!first) {
         os << ",\n";
       }
       first = false;
-      const auto &port_name = child.output_ports.name(i);
+      const auto &port_name = child.signal_name(child.output_port_name_ids[i]);
       const std::string sig = module.node_output_name(node_id, i);
       os << "    ." << port_name << "(" << sig << ")";
     }
@@ -477,20 +457,12 @@ void TigDumper::emit_combinational(const Module &module, std::ostream &os) const
                                        : std::span<const SignalWidth>();
       const auto element_width =
           shape ? shape->inner_dim : module.node_output_outer_dim(input_node_id, input.port_idx);
-      SignalWidth element_count = 1;
-      for (SignalWidth dimension : unpacked_dims) {
-        element_count *= dimension;
-      }
-      assert(module.node_output_count(node_id) == element_width * element_count);
+      assert(module.node_output_count(node_id) ==
+             (shape ? shape->flattened_width() : element_width));
       os << "  always @(*) begin\n";
       for (SignalWidth bit = 0; bit < module.node_output_count(node_id); ++bit) {
         const SignalWidth element = bit / element_width;
-        SignalWidth remaining = element;
-        std::vector<SignalWidth> indices(unpacked_dims.size());
-        for (size_t dimension = unpacked_dims.size(); dimension-- > 0;) {
-          indices[dimension] = remaining % unpacked_dims[dimension];
-          remaining /= unpacked_dims[dimension];
-        }
+        const auto indices = unpacked_indices(element, unpacked_dims);
         os << "    " << module.node_output_name(node_id, bit) << " = " << input_name;
         if (unpacked_dims.empty()) {
           os << "[" << bit << "]";
@@ -529,18 +501,10 @@ void TigDumper::emit_combinational(const Module &module, std::ostream &os) const
         }
         os << "};\n";
       } else {
-        SignalWidth element_count = 1;
-        for (SignalWidth dimension : shape->unpacked_dims) {
-          element_count *= dimension;
-        }
-        assert(module.node_inputs(node_id).size() == element_count * shape->inner_dim);
+        const auto element_count = shape->element_count();
+        assert(module.node_inputs(node_id).size() == shape->flattened_width());
         for (SignalWidth element = 0; element < element_count; ++element) {
-          SignalWidth remaining = element;
-          std::vector<SignalWidth> indices(shape->unpacked_dims.size());
-          for (size_t dimension = shape->unpacked_dims.size(); dimension-- > 0;) {
-            indices[dimension] = remaining % shape->unpacked_dims[dimension];
-            remaining /= shape->unpacked_dims[dimension];
-          }
+          const auto indices = unpacked_indices(element, shape->unpacked_dims);
           os << "    " << name;
           for (SignalWidth index : indices) {
             os << "[" << index << "]";
@@ -764,11 +728,11 @@ void TigDumper::emit_sequential(const Module &module, std::ostream &os) const {
 
 std::unordered_map<ExprId, std::string>
 TigDumper::get_subroutine_input_names(const Subroutine &subroutine) const {
-  assert(subroutine.inputs.size() == subroutine.input_expr_ids.size());
+  assert(subroutine.input_names.size() == subroutine.input_expr_ids.size());
   std::unordered_map<ExprId, std::string> names;
-  names.reserve(subroutine.inputs.size() + subroutine.captures.size());
-  for (size_t i = 0; i < subroutine.inputs.size(); ++i) {
-    names.emplace(subroutine.input_expr_ids[i], subroutine.inputs.name(i));
+  names.reserve(subroutine.input_names.size() + subroutine.captures.size());
+  for (size_t i = 0; i < subroutine.input_names.size(); ++i) {
+    names.emplace(subroutine.input_expr_ids[i], subroutine.input_names[i]);
   }
   assert(subroutine.captures.size() == subroutine.capture_expr_ids.size());
   for (size_t i = 0; i < subroutine.captures.size(); ++i) {
@@ -938,12 +902,7 @@ void TigDumper::emit_expr_unpacked(const std::string &lhs, bool is_nonblocking, 
     for (auto operand = expr_graph.operands(data_id).rbegin();
          operand != expr_graph.operands(data_id).rend(); ++operand) {
       const SignalWidth element = flat_bit / shape->inner_dim;
-      SignalWidth remaining = element;
-      std::vector<SignalWidth> indices(shape->unpacked_dims.size());
-      for (size_t dimension = indices.size(); dimension-- > 0;) {
-        indices[dimension] = remaining % shape->unpacked_dims[dimension];
-        remaining /= shape->unpacked_dims[dimension];
-      }
+      const auto indices = unpacked_indices(element, shape->unpacked_dims);
       std::string selected_lhs = lhs;
       for (SignalWidth index : indices) {
         selected_lhs += "[" + std::to_string(index) + "]";
@@ -1135,20 +1094,8 @@ TigDumper::emit_expr_packed(const ExprGraph &expr_graph, ExprId id,
   auto temp_name = [&]() { return naming_.dumper_temporary_signal_prefix + std::to_string(id); };
   auto declare_temp = [&](std::string_view name, const UnpackedShape *unpacked_shape = nullptr) {
     decl_os << indent << "logic ";
-    const bool sign = unpacked_shape ? unpacked_shape->inner_sign : expr_graph.outer_sign(id);
-    const SignalWidth width = unpacked_shape ? unpacked_shape->inner_dim : expr_graph.outer_dim(id);
-    if (sign) {
-      decl_os << "signed ";
-    }
-    if (width > 1) {
-      decl_os << "[" << (width - 1) << ":0] ";
-    }
-    decl_os << name;
-    if (unpacked_shape != nullptr) {
-      for (const SignalWidth dim : unpacked_shape->unpacked_dims) {
-        decl_os << " [0:" << (dim - 1) << "]";
-      }
-    }
+    emit_typed_name(decl_os, name, expr_graph.outer_dim(id), expr_graph.outer_sign(id),
+                    unpacked_shape);
     decl_os << ";\n";
   };
 
@@ -1344,17 +1291,9 @@ TigDumper::emit_expr_packed(const ExprGraph &expr_graph, ExprId id,
         emit_expr_packed(expr_graph, data_id, names, decl_os, os, indent, assumptions);
     const std::string name = temp_name();
     declare_temp(name);
-    SignalWidth element_count = 1;
-    for (SignalWidth dimension : shape->unpacked_dims) {
-      element_count *= dimension;
-    }
+    const auto element_count = shape->element_count();
     for (SignalWidth element = 0; element < element_count; ++element) {
-      SignalWidth remaining = element;
-      std::vector<SignalWidth> indices(shape->unpacked_dims.size());
-      for (size_t dimension = shape->unpacked_dims.size(); dimension-- > 0;) {
-        indices[dimension] = remaining % shape->unpacked_dims[dimension];
-        remaining /= shape->unpacked_dims[dimension];
-      }
+      const auto indices = unpacked_indices(element, shape->unpacked_dims);
       os << indent << name << "[" << (element * shape->inner_dim) << " +: " << shape->inner_dim
          << "] = " << data;
       for (SignalWidth index : indices) {
@@ -1376,17 +1315,9 @@ TigDumper::emit_expr_packed(const ExprGraph &expr_graph, ExprId id,
     }
     const std::string name = temp_name();
     declare_temp(name, shape);
-    SignalWidth element_count = 1;
-    for (SignalWidth dimension : shape->unpacked_dims) {
-      element_count *= dimension;
-    }
+    const auto element_count = shape->element_count();
     for (SignalWidth element = 0; element < element_count; ++element) {
-      SignalWidth remaining = element;
-      std::vector<SignalWidth> indices(shape->unpacked_dims.size());
-      for (size_t dimension = shape->unpacked_dims.size(); dimension-- > 0;) {
-        indices[dimension] = remaining % shape->unpacked_dims[dimension];
-        remaining /= shape->unpacked_dims[dimension];
-      }
+      const auto indices = unpacked_indices(element, shape->unpacked_dims);
       os << indent << name;
       for (SignalWidth index : indices) {
         os << "[" << index << "]";

@@ -269,16 +269,15 @@ void TigTransformer::create_and_networks(Tig::Module &module, bool bus) {
       }
       const SignalWidth port_count = bus ? 1 : output.width;
       for (SignalWidth bit = 0; bit < port_count; ++bit) {
-        std::string name;
+        auto name_id = kInvalidNameId;
         if (output.root_port && (bus || output.width == 1)) {
-          name = module.node_output_name(op_id, *output.root_port);
+          name_id = module.node_output_name_id(op_id, *output.root_port);
         }
-        if (name.empty()) {
-          name = generate_temporary_name(module);
-          register_signal_name(module, name);
+        if (name_id == kInvalidNameId) {
+          name_id = create_signal_name(module, generate_temporary_name(module));
         }
-        module.append_node_output(and_id, std::move(name), bus ? output.width : 1,
-                                  bus && output.sign, true, shape_id);
+        module.append_node_output(and_id, name_id, bus ? output.width : 1, bus && output.sign, true,
+                                  shape_id);
       }
 
       if (output.root_port && (bus || output.width == 1)) {
@@ -302,18 +301,17 @@ void TigTransformer::create_and_networks(Tig::Module &module, bool bus) {
           for (SignalWidth bit = 0; bit < output.width; ++bit) {
             module.node_inputs(fold_id).push_back({and_id, static_cast<PortIndex>(and_port + bit)});
           }
-          std::string name = module.node_output_name(op_id, *output.root_port);
-          if (name.empty()) {
-            name = generate_temporary_name(module);
-            register_signal_name(module, name);
+          auto name_id = module.node_output_name_id(op_id, *output.root_port);
+          if (name_id == kInvalidNameId) {
+            name_id = create_signal_name(module, generate_temporary_name(module));
           }
-          module.append_node_output(fold_id, name,
+          module.append_node_output(fold_id, name_id,
                                     module.node_output_outer_dim(op_id, *output.root_port),
                                     module.node_output_outer_sign(op_id, *output.root_port), true,
                                     module.node_output_shape_id(op_id, *output.root_port));
           edge_replacements.emplace(std::pair{op_id, *output.root_port}, EdgeRef{fold_id, 0});
         }
-        module.node_output_name(op_id, *output.root_port).clear();
+        module.set_node_output_name_id(op_id, *output.root_port, kInvalidNameId);
         module.node_output_expr_ids(op_id)[*output.root_port] = kInvalidExprId;
         and_port += port_count;
         continue;

@@ -15,17 +15,19 @@ namespace abys::ir {
 TigBuilder::TigBuilder(Tig &design, Diagnostics &diagnostics, const NamingOptions &naming)
     : design_(design), diagnostics_(diagnostics), naming_(naming),
       subroutine_name_counts_(design.modules.size()), signal_maps_(design.modules.size()),
-      pending_edge_writes_(design.modules.size()), input_specs_(design.modules.size()) {}
+      registered_signal_names_(design.modules.size()), pending_edge_writes_(design.modules.size()),
+      input_specs_(design.modules.size()) {}
 
 void TigBuilder::set_top_module(std::string name) {
   design_.top_module_name = std::move(name);
 }
 
-std::string TigBuilder::create_temporary_signal_name(ModuleId module_id) {
-  std::string name =
-      naming_.builder_temporary_signal_prefix + std::to_string(temporary_name_count_++);
-  register_signal_name(module_id, name);
-  return name;
+std::string TigBuilder::generate_temporary_signal_name() {
+  return naming_.builder_temporary_signal_prefix + std::to_string(temporary_name_count_++);
+}
+
+NameId TigBuilder::intern_signal_name(ModuleId module_id, std::string_view name) {
+  return design_.modules[module_id].intern_signal_name(name);
 }
 
 NodeId TigBuilder::create_node(ModuleId module_id, NodeKind kind) {
@@ -38,24 +40,22 @@ EdgeRef TigBuilder::create_zero_signal(ModuleId module_id, const EdgeSpec &spec)
   ExprBuilder expr_builder(get_expr_graph(module_id, node_id), diagnostics_);
   const ExprId expr_id = expr_builder.find_or_create_const(
       format_fill_constant(spec.outer_dim, '0'), spec.outer_dim, spec.outer_sign);
-  add_node_output_expr(module_id, node_id, spec.name, expr_id, true);
+  add_node_output_expr(module_id, node_id, spec.name_id, expr_id, true);
   return {node_id, 0};
 }
 
-void TigBuilder::add_signal(ModuleId module_id, std::string name, EdgeRef ref) {
-  auto [it, inserted] = signal_maps_[module_id].emplace(std::move(name), ref);
+void TigBuilder::add_signal(ModuleId module_id, NameId name_id, EdgeRef ref) {
+  register_signal_name(module_id, name_id);
+  [[maybe_unused]] const auto inserted = signal_maps_[module_id].emplace(name_id, ref).second;
   assert(inserted);
-  (void)it;
 }
 
 void TigBuilder::add_input_spec(ModuleId module_id, NodeId node_id, EdgeSpec input_spec) {
-  if (module_id >= static_cast<ModuleId>(input_specs_.size())) {
-    input_specs_.resize(module_id + 1);
+  auto &node_specs = input_specs_[module_id];
+  if (node_id >= node_specs.size()) {
+    node_specs.resize(static_cast<size_t>(node_id) + 1);
   }
-  if (node_id >= static_cast<NodeId>(input_specs_[module_id].size())) {
-    input_specs_[module_id].resize(node_id + 1);
-  }
-  input_specs_[module_id][node_id].push_back(std::move(input_spec));
+  node_specs[node_id].push_back(input_spec);
 }
 
 ModuleId TigBuilder::create_module(std::string name) {
@@ -71,6 +71,7 @@ ModuleId TigBuilder::create_module(std::string name) {
   design_.modules.back().name = std::move(name);
   design_.modules.back().variant_suffix = std::move(variant_suffix);
   signal_maps_.emplace_back();
+  registered_signal_names_.emplace_back();
   pending_edge_writes_.emplace_back();
   input_specs_.emplace_back();
   subroutine_name_counts_.emplace_back();
@@ -82,40 +83,47 @@ Tig::Module::UnpackedShapeId TigBuilder::append_unpacked_shape(ModuleId module_i
   return design_.modules[module_id].append_unpacked_shape(std::move(shape));
 }
 
-NodeId TigBuilder::create_module_input(ModuleId module_id, std::string name, SignalWidth outer_dim,
+NodeId TigBuilder::create_module_input(ModuleId module_id, NameId name_id, SignalWidth outer_dim,
                                        bool outer_sign, Tig::Module::UnpackedShapeId shape_id) {
   Module &module = design_.modules[module_id];
-  if (!module.input_ports.append(name, outer_dim, outer_sign,
-                                 module.unpacked_shape_by_id(shape_id))) {
-    diagnostics_.error(DiagnosticId::kDuplicateSignalName, name);
-    return kInvalidNodeId;
-  }
-  NodeId node_id = create_node(module_id, NodeKind::kPi);
-  module.append_node_output(node_id, name, outer_dim, outer_sign, false, shape_id);
-  add_signal(module_id, std::move(name), {node_id, 0});
+  const NodeId node_id = create_node(module_id, NodeKind::kPi);
+  add_signal(module_id, name_id, {node_id, 0});
+  module.append_node_output(node_id, name_id, outer_dim, outer_sign, false, shape_id);
+  module.input_port_name_ids.push_back(name_id);
+  module.input_port_outer_dims.push_back(outer_dim);
+  module.input_port_outer_signs.push_back(outer_sign);
+  module.input_port_shape_ids.push_back(shape_id);
   return node_id;
 }
 
-NodeId TigBuilder::create_module_output(ModuleId module_id, std::string name, SignalWidth outer_dim,
-                                        bool outer_sign, std::string input_name, NodeId input_id,
-                                        PortIndex port_idx, const UnpackedShape *shape) {
+NodeId TigBuilder::create_module_output(ModuleId module_id, NameId name_id, SignalWidth outer_dim,
+                                        bool outer_sign, Tig::Module::UnpackedShapeId shape_id) {
   Module &module = design_.modules[module_id];
-  if (!module.output_ports.append(name, outer_dim, outer_sign, shape)) {
-    diagnostics_.error(DiagnosticId::kDuplicateSignalName, name);
-    return kInvalidNodeId;
+  const NodeId node_id = create_node(module_id, NodeKind::kPo);
+  if (name_id != kInvalidNameId) {
+    add_input_spec(module_id, node_id, {name_id, outer_dim, outer_sign});
   }
-  NodeId node_id = create_node(module_id, NodeKind::kPo);
-  if (!input_name.empty()) {
-    add_input_spec(module_id, node_id, {std::move(input_name), outer_dim, outer_sign});
-  }
-  module.node_inputs(node_id).push_back({input_id, port_idx});
+  module.node_inputs(node_id).emplace_back();
+  module.output_port_name_ids.push_back(name_id);
+  module.output_port_outer_dims.push_back(outer_dim);
+  module.output_port_outer_signs.push_back(outer_sign);
+  module.output_port_shape_ids.push_back(shape_id);
   return node_id;
 }
 
-void TigBuilder::register_signal_name(ModuleId module_id, const std::string &name) {
-  if (!design_.modules[module_id].register_signal_name(name)) {
-    diagnostics_.error(DiagnosticId::kDuplicateSignalName, name);
+void TigBuilder::register_signal_name(ModuleId module_id, NameId name_id) {
+  if (name_id == kInvalidNameId) {
+    return;
   }
+  auto &registered = registered_signal_names_[module_id];
+  if (name_id >= registered.size()) {
+    registered.resize(static_cast<size_t>(name_id) + 1);
+  }
+  if (registered[name_id]) {
+    diagnostics_.error(DiagnosticId::kDuplicateSignalName,
+                       design_.modules[module_id].signal_name(name_id));
+  }
+  registered[name_id] = true;
 }
 
 NodeId TigBuilder::create_instance(ModuleId module_id, std::string name,
@@ -147,13 +155,12 @@ NodeId TigBuilder::create_join(ModuleId module_id) {
   return node_id;
 }
 
-void TigBuilder::record_edge_write(ModuleId module_id, std::string name, EdgeSpec clock_spec,
+void TigBuilder::record_edge_write(ModuleId module_id, NameId name_id, EdgeSpec clock_spec,
                                    EdgeKind clock_kind, EdgeSpec reset_spec, EdgeKind reset_kind,
                                    NodeId node_id, PortIndex port_idx) {
-  assert(!clock_spec.name.empty());
+  assert(clock_spec.name_id != kInvalidNameId);
   pending_edge_writes_[module_id].emplace_back(
-      PendingEdgeWrite{std::move(name), std::move(clock_spec), clock_kind, std::move(reset_spec),
-                       reset_kind, node_id, port_idx});
+      PendingEdgeWrite{name_id, clock_spec, clock_kind, reset_spec, reset_kind, node_id, port_idx});
 }
 
 void TigBuilder::add_node_input(ModuleId module_id, NodeId node_id, NodeId input_id,
@@ -164,66 +171,71 @@ void TigBuilder::add_node_input(ModuleId module_id, NodeId node_id, NodeId input
     assert(expr_id != kInvalidExprId);
     module.node_input_expr_ids(node_id).push_back(expr_id);
   }
-  add_input_spec(module_id, node_id, {"", 0, false});
+  add_input_spec(module_id, node_id, {});
 }
 
-void TigBuilder::add_node_input_spec(ModuleId module_id, NodeId node_id, std::string name,
+void TigBuilder::add_node_input_spec(ModuleId module_id, NodeId node_id, std::string_view name,
                                      SignalWidth outer_dim, bool outer_sign, ExprId expr_id) {
+  add_node_input_spec(module_id, node_id,
+                      {intern_signal_name(module_id, name), outer_dim, outer_sign}, expr_id);
+}
+
+void TigBuilder::add_node_input_spec(ModuleId module_id, NodeId node_id, EdgeSpec spec,
+                                     ExprId expr_id) {
   Module &module = design_.modules[module_id];
   module.node_inputs(node_id).emplace_back();
   if (module.node_kind(node_id) == NodeKind::kOp) {
     assert(expr_id != kInvalidExprId);
     module.node_input_expr_ids(node_id).push_back(expr_id);
   }
-  add_input_spec(module_id, node_id, {std::move(name), outer_dim, outer_sign});
+  add_input_spec(module_id, node_id, spec);
 }
 
 void TigBuilder::finalize_node_inputs(ModuleId module_id, NodeId node_id) {
-  if (module_id >= static_cast<ModuleId>(input_specs_.size())) {
+  auto &node_specs = input_specs_[module_id];
+  if (node_id >= node_specs.size()) {
     return;
   }
-  if (node_id >= static_cast<NodeId>(input_specs_[module_id].size())) {
-    return;
-  }
-  auto &specs = input_specs_[module_id][node_id];
-  if (std::ranges::none_of(specs, [](const EdgeSpec &spec) { return !spec.name.empty(); })) {
+  auto &specs = node_specs[node_id];
+  if (std::ranges::none_of(specs,
+                           [](const EdgeSpec &spec) { return spec.name_id != kInvalidNameId; })) {
     specs.clear();
   }
 }
 
-PortIndex TigBuilder::add_node_output(ModuleId module_id, NodeId node_id, std::string name,
+PortIndex TigBuilder::add_node_output(ModuleId module_id, NodeId node_id, NameId name_id,
                                       SignalWidth outer_dim, bool outer_sign,
                                       Tig::Module::UnpackedShapeId shape_id, ExprId expr_id,
                                       bool comb) {
   Module &module = design_.modules[module_id];
   const PortIndex port_idx = static_cast<PortIndex>(module.node_output_count(node_id));
-  std::string final_name;
-  if (!name.empty()) {
+  auto output_name_id = kInvalidNameId;
+  if (name_id != kInvalidNameId) {
     auto &signal_map = signal_maps_[module_id];
-    auto it = signal_map.find(name);
+    auto it = signal_map.find(name_id);
     if (it != signal_map.end()) {
-      assert(get_edge_spec(module_id, it->second).outer_dim == outer_dim);
-      assert(get_edge_spec(module_id, it->second).outer_sign == outer_sign);
-      assert(it->second.node_id != kInvalidNodeId);
       const auto current_node_id = it->second.node_id;
+      const auto current_port_idx = it->second.port_idx;
+      assert(current_node_id != kInvalidNodeId);
+      assert(module.node_output_outer_dim(current_node_id, current_port_idx) == outer_dim);
+      assert(module.node_output_outer_sign(current_node_id, current_port_idx) == outer_sign);
       if (module.node_kind(current_node_id) != NodeKind::kMultiDriver) {
         if (module.node_kind(current_node_id) == NodeKind::kOp) {
           // TODO: handle multiple drivers
-          module.node_output_name(current_node_id, it->second.port_idx).clear();
+          module.set_node_output_name_id(current_node_id, current_port_idx, kInvalidNameId);
         }
         NodeId multi_driver_id = create_multi_driver(module_id);
-        module.append_node_output(multi_driver_id, std::move(name), outer_dim, outer_sign, false,
-                                  shape_id);
-        add_node_input(module_id, multi_driver_id, it->second.node_id, it->second.port_idx);
+        module.append_node_output(multi_driver_id, name_id, outer_dim, outer_sign, false, shape_id);
+        add_node_input(module_id, multi_driver_id, current_node_id, current_port_idx);
         it->second = EdgeRef{multi_driver_id, 0};
       }
       add_node_input(module_id, it->second.node_id, node_id, port_idx);
     } else {
-      add_signal(module_id, name, {node_id, port_idx});
-      final_name = std::move(name);
+      add_signal(module_id, name_id, {node_id, port_idx});
+      output_name_id = name_id;
     }
   }
-  module.append_node_output(node_id, std::move(final_name), outer_dim, outer_sign, comb, shape_id);
+  module.append_node_output(node_id, output_name_id, outer_dim, outer_sign, comb, shape_id);
   if (module.node_kind(node_id) == NodeKind::kOp) {
     module.node_output_expr_ids(node_id).push_back(expr_id);
   } else {
@@ -232,13 +244,13 @@ PortIndex TigBuilder::add_node_output(ModuleId module_id, NodeId node_id, std::s
   return port_idx;
 }
 
-PortIndex TigBuilder::add_node_output_expr(ModuleId module_id, NodeId node_id, std::string name,
+PortIndex TigBuilder::add_node_output_expr(ModuleId module_id, NodeId node_id, NameId name_id,
                                            ExprId expr_id, bool comb) {
   const auto &graph = design_.modules[module_id].node_expr_graph(node_id);
   const auto *shape = graph.unpacked_shape(expr_id);
   const auto shape_id =
       shape ? append_unpacked_shape(module_id, *shape) : Tig::Module::kInvalidUnpackedShapeId;
-  return add_node_output(module_id, node_id, std::move(name), graph.outer_dim(expr_id),
+  return add_node_output(module_id, node_id, name_id, graph.outer_dim(expr_id),
                          graph.outer_sign(expr_id), shape_id, expr_id, comb);
 }
 
@@ -250,68 +262,59 @@ ExprGraph &TigBuilder::get_expr_graph(ModuleId module_id, NodeId node_id) {
 void TigBuilder::resolve_edge_writes(ModuleId module_id) {
   // TODO: detect overlapping sequential drivers.
   auto same_event_control = [](const PendingEdgeWrite &a, const PendingEdgeWrite &b) {
-    if (a.clock_spec.name != b.clock_spec.name ||
-        a.clock_spec.outer_dim != b.clock_spec.outer_dim ||
-        a.clock_spec.outer_sign != b.clock_spec.outer_sign || a.clock_kind != b.clock_kind) {
+    if (a.clock_spec != b.clock_spec || a.clock_kind != b.clock_kind) {
       return false;
     }
-    const bool a_has_reset = !a.reset_spec.name.empty();
-    const bool b_has_reset = !b.reset_spec.name.empty();
+    const bool a_has_reset = a.reset_spec.name_id != kInvalidNameId;
+    const bool b_has_reset = b.reset_spec.name_id != kInvalidNameId;
     if (a_has_reset != b_has_reset) {
       return false;
     }
-    if (!a_has_reset) {
-      return true;
-    }
-    if (a.reset_spec.name != b.reset_spec.name ||
-        a.reset_spec.outer_dim != b.reset_spec.outer_dim ||
-        a.reset_spec.outer_sign != b.reset_spec.outer_sign || a.reset_kind != b.reset_kind) {
-      return false;
-    }
-    return true;
+    return !a_has_reset || (a.reset_spec == b.reset_spec && a.reset_kind == b.reset_kind);
   };
 
   auto &module = design_.modules[module_id];
 
   auto create_edge_state = [&](NodeKind kind, const PendingEdgeWrite &pending_edge_write,
-                               const EdgeRef &data_ref, const EdgeSpec &spec,
+                               const EdgeRef &data_ref, SignalWidth outer_dim, bool outer_sign,
                                Tig::Module::UnpackedShapeId shape_id) -> EdgeRef {
     assert(kind == NodeKind::kFf || kind == NodeKind::kMemory);
     NodeId state_id = create_node(module_id, kind);
     add_node_input(module_id, state_id, data_ref.node_id, data_ref.port_idx);
-    add_node_input_spec(module_id, state_id, pending_edge_write.clock_spec.name,
-                        pending_edge_write.clock_spec.outer_dim,
-                        pending_edge_write.clock_spec.outer_sign);
+    add_node_input_spec(module_id, state_id, pending_edge_write.clock_spec, kInvalidExprId);
     module.node_clock_kind(state_id) = pending_edge_write.clock_kind;
-    if (!pending_edge_write.reset_spec.name.empty()) {
-      add_node_input_spec(module_id, state_id, pending_edge_write.reset_spec.name,
-                          pending_edge_write.reset_spec.outer_dim,
-                          pending_edge_write.reset_spec.outer_sign);
+    if (pending_edge_write.reset_spec.name_id != kInvalidNameId) {
+      add_node_input_spec(module_id, state_id, pending_edge_write.reset_spec, kInvalidExprId);
       module.node_reset_kind(state_id) = pending_edge_write.reset_kind;
     }
-    module.append_node_output(state_id, "", spec.outer_dim, spec.outer_sign, false, shape_id);
+    module.append_node_output(state_id, kInvalidNameId, outer_dim, outer_sign, false, shape_id);
     return EdgeRef{state_id, 0};
   };
 
   auto &pending_edge_writes = pending_edge_writes_[module_id];
   auto &signal_map = signal_maps_[module_id];
   std::sort(pending_edge_writes.begin(), pending_edge_writes.end(),
-            [](const PendingEdgeWrite &a, const PendingEdgeWrite &b) { return a.name < b.name; });
+            [&module](const PendingEdgeWrite &a, const PendingEdgeWrite &b) {
+              return module.signal_name(a.name_id) < module.signal_name(b.name_id);
+            });
   for (size_t begin = 0; begin < pending_edge_writes.size();) {
+    const auto signal_name_id = pending_edge_writes[begin].name_id;
     size_t end = begin + 1;
-    while (end < pending_edge_writes.size() &&
-           pending_edge_writes[end].name == pending_edge_writes[begin].name) {
+    while (end < pending_edge_writes.size() && pending_edge_writes[end].name_id == signal_name_id) {
       ++end;
     }
-    auto it = signal_map.find(pending_edge_writes[begin].name);
+    auto it = signal_map.find(signal_name_id);
     if (it == signal_map.end()) {
       diagnostics_.error(DiagnosticId::kLoweringInvalidFfTreatedAsCombinational,
-                         pending_edge_writes[begin].name + " (signal not found)");
+                         module.signal_name(signal_name_id) + " (signal not found)");
       begin = end;
       continue;
     }
-    const auto spec = get_edge_spec(module_id, it->second);
     const EdgeRef old_head_ref = it->second;
+    const auto outer_dim =
+        module.node_output_outer_dim(old_head_ref.node_id, old_head_ref.port_idx);
+    const auto outer_sign =
+        module.node_output_outer_sign(old_head_ref.node_id, old_head_ref.port_idx);
     const auto shape_id = module.node_output_shape_id(old_head_ref.node_id, old_head_ref.port_idx);
     const NodeKind state_kind =
         shape_id == Tig::Module::kInvalidUnpackedShapeId ? NodeKind::kFf : NodeKind::kMemory;
@@ -368,12 +371,12 @@ void TigBuilder::resolve_edge_writes(ModuleId module_id) {
           add_node_input(module_id, multi_driver_id, pending_edge_write.node_id,
                          pending_edge_write.port_idx);
         }
-        module.append_node_output(multi_driver_id, "", spec.outer_dim, spec.outer_sign, false,
+        module.append_node_output(multi_driver_id, kInvalidNameId, outer_dim, outer_sign, false,
                                   shape_id);
         data_ref = EdgeRef{multi_driver_id, 0};
       }
       state_refs.push_back(create_edge_state(state_kind, pending_edge_writes[cluster.front()],
-                                             data_ref, spec, shape_id));
+                                             data_ref, outer_dim, outer_sign, shape_id));
     }
 
     EdgeRef state_ref;
@@ -384,20 +387,21 @@ void TigBuilder::resolve_edge_writes(ModuleId module_id) {
       for (const auto &input_ref : state_refs) {
         add_node_input(module_id, join_id, input_ref.node_id, input_ref.port_idx);
       }
-      module.append_node_output(join_id, "", spec.outer_dim, spec.outer_sign, false, shape_id);
+      module.append_node_output(join_id, kInvalidNameId, outer_dim, outer_sign, false, shape_id);
       state_ref = EdgeRef{join_id, 0};
     }
 
     if (non_edge_driver_refs.empty()) {
-      module.node_output_name(old_head_ref.node_id, old_head_ref.port_idx).clear();
-      module.node_output_name(state_ref.node_id, state_ref.port_idx) =
-          pending_edge_writes[begin].name;
+      module.set_node_output_name_id(old_head_ref.node_id, old_head_ref.port_idx, kInvalidNameId);
+      module.set_node_output_name_id(state_ref.node_id, state_ref.port_idx, signal_name_id);
       it->second = state_ref;
     } else {
       const auto outer_multi_driver_node_id = old_head_ref.node_id;
       assert(module.node_kind(outer_multi_driver_node_id) == NodeKind::kMultiDriver);
-      module.node_output_name(state_ref.node_id, state_ref.port_idx) =
-          create_temporary_signal_name(module_id);
+      const auto name = generate_temporary_signal_name();
+      const auto name_id = intern_signal_name(module_id, name);
+      register_signal_name(module_id, name_id);
+      module.set_node_output_name_id(state_ref.node_id, state_ref.port_idx, name_id);
       module.node_inputs(outer_multi_driver_node_id).clear();
       input_specs_[module_id][outer_multi_driver_node_id].clear();
       add_node_input(module_id, outer_multi_driver_node_id, state_ref.node_id, state_ref.port_idx);
@@ -413,30 +417,31 @@ void TigBuilder::resolve_edge_writes(ModuleId module_id) {
 
 void TigBuilder::wire_connections(ModuleId module_id) {
   Module &module = design_.modules[module_id];
+  const auto &signal_map = signal_maps_[module_id];
+  const auto resolve_source = [&](const EdgeSpec &spec) -> EdgeRef {
+    const auto it = signal_map.find(spec.name_id);
+    if (it == signal_map.end()) {
+      diagnostics_.warning(DiagnosticId::kLoweringUnresolvedSignalInput,
+                           module.name + module.variant_suffix + "." +
+                               module.signal_name(spec.name_id));
+      return create_zero_signal(module_id, spec);
+    }
+    const auto source = it->second;
+    assert(source.node_id != kInvalidNodeId);
+    assert(spec.outer_dim == module.node_output_outer_dim(source.node_id, source.port_idx));
+    assert(spec.outer_sign == module.node_output_outer_sign(source.node_id, source.port_idx));
+    return source;
+  };
   for (size_t node_id = 0; node_id < input_specs_[module_id].size(); ++node_id) {
     const auto &specs = input_specs_[module_id][node_id];
     assert(specs.empty() || specs.size() == module.node_inputs(node_id).size());
     for (size_t i = 0; i < specs.size(); ++i) {
-      const std::string &name = specs[i].name;
-      if (name.empty()) {
+      const auto &spec = specs[i];
+      if (spec.name_id == kInvalidNameId) {
         continue;
       }
-      const auto &signal_map = signal_maps_[module_id];
-      const auto it = signal_map.find(name);
-      if (it == signal_map.end()) {
-        diagnostics_.warning(DiagnosticId::kLoweringUnresolvedSignalInput,
-                             module.name + module.variant_suffix + "." + name);
-        const EdgeRef zero_ref = create_zero_signal(module_id, specs[i]);
-        set_node_input(module_id, static_cast<NodeId>(node_id), static_cast<PortIndex>(i),
-                       zero_ref);
-        continue;
-      }
-      assert(it->second.node_id != kInvalidNodeId);
-      const auto spec = get_edge_spec(module_id, it->second);
-      assert(specs[i].outer_dim == spec.outer_dim);
-      assert(specs[i].outer_sign == spec.outer_sign);
       set_node_input(module_id, static_cast<NodeId>(node_id), static_cast<PortIndex>(i),
-                     it->second);
+                     resolve_source(spec));
     }
   }
   for (SubrId subr_id = 0; subr_id < design_.subroutines.size(); ++subr_id) {
@@ -447,17 +452,7 @@ void TigBuilder::wire_connections(ModuleId module_id) {
     auto &specs = subroutine_capture_specs_[subr_id];
     assert(specs.size() == subroutine.captures.size());
     for (size_t i = 0; i < specs.size(); ++i) {
-      const auto signal_it = signal_maps_[module_id].find(specs[i].name);
-      if (signal_it == signal_maps_[module_id].end()) {
-        diagnostics_.warning(DiagnosticId::kLoweringUnresolvedSignalInput,
-                             module.name + module.variant_suffix + "." + specs[i].name);
-        subroutine.captures[i] = create_zero_signal(module_id, specs[i]);
-        continue;
-      }
-      const auto output_spec = get_edge_spec(module_id, signal_it->second);
-      assert(specs[i].outer_dim == output_spec.outer_dim);
-      assert(specs[i].outer_sign == output_spec.outer_sign);
-      subroutine.captures[i] = signal_it->second;
+      subroutine.captures[i] = resolve_source(specs[i]);
     }
     specs.clear();
   }
@@ -487,19 +482,16 @@ ExprGraph *TigBuilder::create_subroutine(SubrId id, ModuleId module_id, std::str
   return &subr.expr_graph;
 }
 
-void TigBuilder::add_subroutine_input(SubrId id, std::string name, SignalWidth outer_dim,
-                                      bool outer_sign, ExprId expr_id, const UnpackedShape *shape) {
+void TigBuilder::add_subroutine_input(SubrId id, std::string name, ExprId expr_id) {
   assert(id < design_.subroutines.size());
   Tig::Subroutine &subroutine = design_.subroutines[id];
-  if (!subroutine.inputs.append(name, outer_dim, outer_sign, shape)) {
-    diagnostics_.error(DiagnosticId::kDuplicateSignalName, name);
-    return;
-  }
+  subroutine.input_names.push_back(std::move(name));
   subroutine.input_expr_ids.push_back(expr_id);
 }
 
-bool TigBuilder::add_subroutine_capture_spec(SubrId id, std::string name, SignalWidth outer_dim,
-                                             bool outer_sign, ExprId expr_id) {
+bool TigBuilder::add_subroutine_capture_spec(SubrId id, std::string_view name,
+                                             SignalWidth outer_dim, bool outer_sign,
+                                             ExprId expr_id) {
   assert(id < design_.subroutines.size());
   Tig::Subroutine &subroutine = design_.subroutines[id];
   if (subroutine.module_id == kInvalidModuleId) {
@@ -507,7 +499,8 @@ bool TigBuilder::add_subroutine_capture_spec(SubrId id, std::string name, Signal
   }
   subroutine.captures.emplace_back();
   subroutine.capture_expr_ids.push_back(expr_id);
-  subroutine_capture_specs_[id].push_back({std::move(name), outer_dim, outer_sign});
+  subroutine_capture_specs_[id].push_back(
+      {intern_signal_name(subroutine.module_id, name), outer_dim, outer_sign});
   return true;
 }
 
@@ -525,15 +518,6 @@ void TigBuilder::set_node_input(ModuleId module_id, NodeId node_id, PortIndex po
 EdgeRef TigBuilder::get_node_input(ModuleId module_id, NodeId node_id, PortIndex port_idx) const {
   const Module &module = design_.modules[module_id];
   return module.node_inputs(node_id)[port_idx];
-}
-
-TigBuilder::EdgeSpec TigBuilder::get_edge_spec(ModuleId module_id, EdgeRef ref) const {
-  const Module &module = design_.modules[module_id];
-  const auto node_id = ref.node_id;
-  assert(ref.port_idx < module.node_output_count(node_id));
-  return {module.node_output_name(node_id, ref.port_idx),
-          module.node_output_outer_dim(node_id, ref.port_idx),
-          module.node_output_outer_sign(node_id, ref.port_idx)};
 }
 
 } // namespace abys::ir

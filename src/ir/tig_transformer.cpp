@@ -102,12 +102,10 @@ EdgeRef TigTransformer::add_node_output_expr(Tig::Module &module, NodeId node_id
   const auto *shape = graph.unpacked_shape(expr_id);
   const auto shape_id =
       shape ? module.append_unpacked_shape(*shape) : Tig::Module::kInvalidUnpackedShapeId;
-  module.append_node_output(node_id, name, graph.outer_dim(expr_id), graph.outer_sign(expr_id),
+  const auto name_id = create_signal_name(module, name);
+  module.append_node_output(node_id, name_id, graph.outer_dim(expr_id), graph.outer_sign(expr_id),
                             true, shape_id);
   module.node_output_expr_ids(node_id).push_back(expr_id);
-  if (!name.empty()) {
-    register_signal_name(module, name);
-  }
   return {node_id, port_idx};
 }
 
@@ -116,10 +114,13 @@ std::string TigTransformer::generate_temporary_name(Tig::Module &module) const {
          std::to_string(module.transform_name_count++);
 }
 
-void TigTransformer::register_signal_name(Tig::Module &module, const std::string &name) {
-  if (!module.register_signal_name(name)) {
+NameId TigTransformer::create_signal_name(Tig::Module &module, const std::string &name) {
+  bool inserted;
+  const auto name_id = module.intern_signal_name(name, inserted);
+  if (name_id != kInvalidNameId && !inserted) {
     diagnostics_.error(DiagnosticId::kDuplicateSignalName, name);
   }
+  return name_id;
 }
 
 void TigTransformer::apply_replacements(Tig::Module &module, const Replacements &replacements) {

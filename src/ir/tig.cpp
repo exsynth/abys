@@ -24,16 +24,16 @@ std::vector<EdgeRef> &Tig::Module::node_inputs(NodeId id) {
 
 PortIndex Tig::Module::node_output_count(NodeId id) const {
   assert(id < size());
-  return static_cast<PortIndex>(node_output_names_[id].size());
+  return static_cast<PortIndex>(node_output_name_ids_[id].size());
 }
 
 const std::string &Tig::Module::node_output_name(NodeId id, PortIndex port) const {
-  assert(port < node_output_count(id));
-  return node_output_names_[id][port];
+  return signal_name(node_output_name_id(id, port));
 }
 
-std::string &Tig::Module::node_output_name(NodeId id, PortIndex port) {
-  return const_cast<std::string &>(std::as_const(*this).node_output_name(id, port));
+NameId Tig::Module::node_output_name_id(NodeId id, PortIndex port) const {
+  assert(port < node_output_count(id));
+  return node_output_name_ids_[id][port];
 }
 
 SignalWidth Tig::Module::node_output_outer_dim(NodeId id, PortIndex port) const {
@@ -71,34 +71,39 @@ Tig::Module::UnpackedShapeId Tig::Module::append_unpacked_shape(UnpackedShape sh
   return id;
 }
 
-void Tig::Module::append_node_output(NodeId id, std::string name, SignalWidth outer_dim,
+void Tig::Module::append_node_output(NodeId id, NameId name_id, SignalWidth outer_dim,
                                      bool outer_sign, bool comb, UnpackedShapeId shape_id) {
   assert(node_output_count(id) < kInvalidPortIndex);
   assert(shape_id == kInvalidUnpackedShapeId || shape_id < node_output_shapes_.size());
-  node_output_names_[id].push_back(std::move(name));
+  node_output_name_ids_[id].push_back(name_id);
   node_output_outer_dims_[id].push_back(outer_dim);
   node_output_outer_signs_[id].push_back(outer_sign);
   node_output_shape_ids_[id].push_back(shape_id);
   node_output_combs_[id].push_back(comb);
 }
 
+void Tig::Module::set_node_output_name_id(NodeId id, PortIndex port, NameId name_id) {
+  assert(port < node_output_count(id));
+  node_output_name_ids_[id][port] = name_id;
+}
+
 void Tig::Module::clear_node_outputs(NodeId id) {
   assert(id < size());
-  node_output_names_[id].clear();
+  node_output_name_ids_[id].clear();
   node_output_outer_dims_[id].clear();
   node_output_outer_signs_[id].clear();
   node_output_shape_ids_[id].clear();
   node_output_combs_[id].clear();
 }
 
-void Tig::Module::set_node_bit_outputs(NodeId id, std::vector<std::string> names,
+void Tig::Module::set_node_bit_outputs(NodeId id, std::vector<NameId> name_ids,
                                        std::vector<bool> combs) {
   assert(id < size());
-  assert(combs.size() == names.size());
-  node_output_outer_dims_[id].assign(names.size(), 1);
-  node_output_outer_signs_[id].assign(names.size(), false);
-  node_output_shape_ids_[id].assign(names.size(), kInvalidUnpackedShapeId);
-  node_output_names_[id] = std::move(names);
+  assert(combs.size() == name_ids.size());
+  node_output_outer_dims_[id].assign(name_ids.size(), 1);
+  node_output_outer_signs_[id].assign(name_ids.size(), false);
+  node_output_shape_ids_[id].assign(name_ids.size(), kInvalidUnpackedShapeId);
+  node_output_name_ids_[id] = std::move(name_ids);
   node_output_combs_[id] = std::move(combs);
 }
 
@@ -225,8 +230,16 @@ std::shared_ptr<const boop::CellLibrary> &Tig::Module::node_cell_library(NodeId 
       std::as_const(*this).node_cell_library(id));
 }
 
-bool Tig::Module::register_signal_name(const std::string &name) {
-  return signal_names_.insert(name).second;
+NameId Tig::Module::intern_signal_name(std::string_view name) {
+  return signal_names_.intern(name);
+}
+
+NameId Tig::Module::intern_signal_name(std::string_view name, bool &inserted) {
+  return signal_names_.intern(name, inserted);
+}
+
+const std::string &Tig::Module::signal_name(NameId name_id) const {
+  return signal_names_.name(name_id);
 }
 
 NodeId Tig::Module::append_node(NodeKind kind) {
@@ -236,7 +249,7 @@ NodeId Tig::Module::append_node(NodeKind kind) {
   node_kinds_.push_back(kind);
   node_kind_indices_.push_back(index);
   node_inputs_.emplace_back();
-  node_output_names_.emplace_back();
+  node_output_name_ids_.emplace_back();
   node_output_outer_dims_.emplace_back();
   node_output_outer_signs_.emplace_back();
   node_output_shape_ids_.emplace_back();

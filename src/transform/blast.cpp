@@ -62,16 +62,16 @@ EdgeRef TigTransformer::insert_flatten(Tig::Module &module, EdgeRef input,
   assert(input.node_id != kInvalidNodeId);
   assert(input.node_id < module.size());
   assert(input.port_idx < module.node_output_count(input.node_id));
-  auto &output_name = module.node_output_name(input.node_id, input.port_idx);
   const auto output_outer_dim = module.node_output_outer_dim(input.node_id, input.port_idx);
   const auto output_outer_sign = module.node_output_outer_sign(input.node_id, input.port_idx);
-  if (output_name.empty()) {
-    output_name = generate_temporary_name(module);
-    register_signal_name(module, output_name);
+  if (module.node_output_name_id(input.node_id, input.port_idx) == kInvalidNameId) {
+    const auto name = generate_temporary_name(module);
+    module.set_node_output_name_id(input.node_id, input.port_idx, create_signal_name(module, name));
   }
   const NodeId flatten_id = module.append_node(NodeKind::kFlatten);
   module.node_inputs(flatten_id).push_back(input);
-  module.append_node_output(flatten_id, generate_temporary_name(module),
+  const auto name = generate_temporary_name(module);
+  module.append_node_output(flatten_id, create_signal_name(module, name),
                             shape ? shape->flattened_width() : output_outer_dim,
                             shape ? shape->inner_sign : output_outer_sign, true);
   return {flatten_id, 0};
@@ -84,13 +84,14 @@ EdgeRef TigTransformer::insert_fold(Tig::Module &module, EdgeRef input,
   assert(input.node_id != kInvalidNodeId);
   assert(input.node_id < module.size());
   assert(input.port_idx < module.node_output_count(input.node_id));
-  auto &output_name = module.node_output_name(input.node_id, input.port_idx);
   const auto output_outer_dim = module.node_output_outer_dim(input.node_id, input.port_idx);
   const auto output_outer_sign = module.node_output_outer_sign(input.node_id, input.port_idx);
-  const bool has_name = !output_name.empty();
-  std::string name = has_name ? output_name : generate_temporary_name(module);
-  output_name = generate_temporary_name(module);
-  register_signal_name(module, output_name);
+  auto name_id = module.node_output_name_id(input.node_id, input.port_idx);
+  if (name_id == kInvalidNameId) {
+    name_id = create_signal_name(module, generate_temporary_name(module));
+  }
+  const auto temporary_name_id = create_signal_name(module, generate_temporary_name(module));
+  module.set_node_output_name_id(input.node_id, input.port_idx, temporary_name_id);
   std::optional<std::string> constant_value;
   const auto source_id = input.node_id;
   if (!shape && module.node_kind(source_id) == NodeKind::kOp) {
@@ -112,10 +113,7 @@ EdgeRef TigTransformer::insert_fold(Tig::Module &module, EdgeRef input,
       module.append_node(constant_value ? NodeKind::kConstant : NodeKind::kFold);
   const auto fold_outer_dim = shape ? shape->unpacked_dims.front() : output_outer_dim;
   const bool fold_outer_sign = shape ? false : output_outer_sign;
-  if (!has_name) {
-    register_signal_name(module, name);
-  }
-  module.append_node_output(adapter_id, name, fold_outer_dim, fold_outer_sign, true, shape_id);
+  module.append_node_output(adapter_id, name_id, fold_outer_dim, fold_outer_sign, true, shape_id);
   if (constant_value) {
     module.node_constant_value(adapter_id) = std::move(*constant_value);
   } else {
@@ -150,8 +148,8 @@ void TigTransformer::insert_fixed_interfaces(Tig::Module &module) {
       } else if (has_fixed_inputs(consumer_kind) && !has_fixed_outputs(source_kind)) {
         auto shape_id = module.node_output_shape_id(input.node_id, input.port_idx);
         if (consumer_kind == NodeKind::kInstance) {
-          const auto &ports = design_.modules[module.node_module_id(consumer_id)].input_ports;
-          const auto *shape = ports.shape(input_idx);
+          const auto &child = design_.modules[module.node_module_id(consumer_id)];
+          const auto *shape = child.unpacked_shape_by_id(child.input_port_shape_ids.at(input_idx));
           shape_id =
               shape ? module.append_unpacked_shape(*shape) : Tig::Module::kInvalidUnpackedShapeId;
         }
@@ -193,11 +191,11 @@ void TigTransformer::split_outputs(Tig::Module &module, PortMaps &port_maps) {
     if (is_op) {
       builder.emplace(module.node_expr_graph(node_id), diagnostics_);
     }
-    std::vector<std::string> names;
+    std::vector<NameId> name_ids;
     std::vector<ExprId> roots;
     std::vector<bool> combs;
     for (PortIndex old_port = 0; old_port < old_output_count; ++old_port) {
-      const auto &old_name = module.node_output_name(node_id, old_port);
+      const auto old_name_id = module.node_output_name_id(node_id, old_port);
       const auto old_outer_dim = module.node_output_outer_dim(node_id, old_port);
       const ExprId root = is_op ? module.node_output_expr_ids(node_id)[old_port] : kInvalidExprId;
       const auto *shape = module.node_output_shape(node_id, old_port);
@@ -209,16 +207,24 @@ void TigTransformer::split_outputs(Tig::Module &module, PortMaps &port_maps) {
       SignalWidth packed_bit = 0;
       const ExprId data =
           is_op && shape && !invalid_output ? builder->create_unpacked_flatten(root) : root;
-      for (SignalWidth bit = 0; bit < mapping.size(); ++bit) {
-        std::string name = invalid_output ? std::string{} : old_name;
-        if (!name.empty() &&
-            (shape || mapping.size() > 1 ||
-             (module.node_kind(node_id) == NodeKind::kFlatten && name.front() != '\\'))) {
-          if (name.front() != '\\') {
-            name.insert(name.begin(), '\\');
-          } else if (name.back() == ' ') {
-            name.pop_back();
+      const auto output_name_id = invalid_output ? kInvalidNameId : old_name_id;
+      std::string bit_name_prefix;
+      if (output_name_id != kInvalidNameId) {
+        const auto &name = module.signal_name(output_name_id);
+        if (shape || mapping.size() > 1 ||
+            (module.node_kind(node_id) == NodeKind::kFlatten && name.front() != '\\')) {
+          bit_name_prefix = name;
+          if (bit_name_prefix.front() != '\\') {
+            bit_name_prefix.insert(bit_name_prefix.begin(), '\\');
+          } else if (bit_name_prefix.back() == ' ') {
+            bit_name_prefix.pop_back();
           }
+        }
+      }
+      for (SignalWidth bit = 0; bit < mapping.size(); ++bit) {
+        auto name_id = output_name_id;
+        if (!bit_name_prefix.empty()) {
+          std::string name = bit_name_prefix;
           if (shape) {
             for (SignalWidth index : indices) {
               name += "[" + std::to_string(index) + "]";
@@ -228,12 +234,12 @@ void TigTransformer::split_outputs(Tig::Module &module, PortMaps &port_maps) {
             name += "[" + std::to_string(bit) + "]";
           }
           name += ' ';
-          register_signal_name(module, name);
+          name_id = create_signal_name(module, name);
         }
 
-        assert(names.size() < kInvalidPortIndex);
-        mapping[bit] = static_cast<PortIndex>(names.size());
-        names.push_back(std::move(name));
+        assert(name_ids.size() < kInvalidPortIndex);
+        mapping[bit] = static_cast<PortIndex>(name_ids.size());
+        name_ids.push_back(name_id);
         if (is_op) {
           roots.push_back(invalid_output ? kInvalidExprId
                                          : builder->create_static_range(data, bit, 1, false));
@@ -253,7 +259,7 @@ void TigTransformer::split_outputs(Tig::Module &module, PortMaps &port_maps) {
       }
     }
 
-    module.set_node_bit_outputs(node_id, std::move(names), std::move(combs));
+    module.set_node_bit_outputs(node_id, std::move(name_ids), std::move(combs));
     if (is_op) {
       module.node_output_expr_ids(node_id) = std::move(roots);
     }
@@ -406,7 +412,7 @@ void TigTransformer::remove_buffers(Tig::Module &module) {
   }
   for (const auto &replacement : replacements) {
     const auto [node_id, port] = replacement.first;
-    module.node_output_name(node_id, port).clear();
+    module.set_node_output_name_id(node_id, port, kInvalidNameId);
     module.node_output_expr_ids(node_id)[port] = kInvalidExprId;
     module.node_output_combs(node_id)[port] = false;
   }

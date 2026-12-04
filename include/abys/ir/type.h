@@ -20,11 +20,13 @@ using NodeId = uint32_t;
 using ModuleId = uint32_t;
 using ExprId = uint32_t;
 using SubrId = uint32_t;
+using NameId = uint32_t;
 
 static constexpr NodeId kInvalidNodeId = std::numeric_limits<NodeId>::max();
 static constexpr ModuleId kInvalidModuleId = std::numeric_limits<ModuleId>::max();
 static constexpr ExprId kInvalidExprId = std::numeric_limits<ExprId>::max();
 static constexpr SubrId kInvalidSubrId = std::numeric_limits<SubrId>::max();
+static constexpr NameId kInvalidNameId = std::numeric_limits<NameId>::max();
 static constexpr PortIndex kInvalidPortIndex = std::numeric_limits<PortIndex>::max();
 
 enum class EdgeKind : uint8_t { kNone, kPosedge, kNegedge, kBothEdges };
@@ -70,8 +72,11 @@ struct UnpackedShape {
 
   bool operator==(const UnpackedShape &) const = default;
 
-  SignalWidth flattened_width() const {
-    SignalWidth result = inner_dim;
+  SignalWidth element_count() const { return multiply_dimensions(1); }
+  SignalWidth flattened_width() const { return multiply_dimensions(inner_dim); }
+
+private:
+  SignalWidth multiply_dimensions(SignalWidth result) const {
     for (SignalWidth dimension : unpacked_dims) {
       assert(dimension > 0);
       assert(result <= std::numeric_limits<SignalWidth>::max() / dimension);

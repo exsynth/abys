@@ -23,10 +23,10 @@ bool TigTransformer::map(std::shared_ptr<const boop::CellLibrary> library) {
         std::string detail = "module " + module.name + ", node_id " + std::to_string(node_id);
         bool first_output = true;
         for (PortIndex port = 0; port < module.node_output_count(node_id); ++port) {
-          const auto &name = module.node_output_name(node_id, port);
-          if (!name.empty()) {
+          const auto name_id = module.node_output_name_id(node_id, port);
+          if (name_id != kInvalidNameId) {
             detail += first_output ? ", outputs {" : ", ";
-            detail += name;
+            detail += module.signal_name(name_id);
             first_output = false;
           }
         }
