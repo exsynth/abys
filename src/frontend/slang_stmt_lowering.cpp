@@ -49,7 +49,10 @@ public:
 
   void handle(const slang::ast::VariableDeclStatement &stmt) {
     const auto &symbol = stmt.symbol;
-    const std::string name = lower_symbol_name(symbol, context_);
+    const auto scoped_name = context_.special_symbols.find(&symbol);
+    const std::string name = scoped_name == context_.special_symbols.end()
+                                 ? context_.rename_declared_identifier(symbol)
+                                 : scoped_name->second;
     builder_.add_local_variable(name);
     auto &expr_builder = builder_.get_expr_builder();
     const auto *init = symbol.getInitializer();

@@ -132,8 +132,11 @@ public:
     if (symbol.direction == slang::ast::ArgumentDirection::In ||
         symbol.direction == slang::ast::ArgumentDirection::Out) {
       const auto module_id = current_module_id();
+      const auto &declaration = symbol.internalSymbol && symbol.internalSymbol->name == symbol.name
+                                    ? *symbol.internalSymbol
+                                    : symbol;
       const auto name_id =
-          builder_.intern_signal_name(module_id, naming_.rename_reserved_identifier(symbol.name));
+          builder_.intern_signal_name(module_id, context_.rename_declared_identifier(declaration));
       const auto *shape = signal_shape.unpacked_shape();
       const auto shape_id = shape ? builder_.append_unpacked_shape(module_id, *shape)
                                   : ir::Tig::Module::kInvalidUnpackedShapeId;
@@ -163,8 +166,7 @@ public:
       return;
     }
 
-    ModuleId module_id =
-        builder_.create_module(naming_.rename_reserved_identifier(definition.name));
+    ModuleId module_id = builder_.create_module(context_.rename_declared_identifier(definition));
     module_ids_[&symbol] = module_id;
 
     auto previous_prefix = std::exchange(scope_prefix_, {});
@@ -196,7 +198,7 @@ public:
       const ModuleId instance_module_id = it->second;
 
       const NodeId node_id = builder_.create_instance(
-          module_id, scope_prefix_ + naming_.rename_reserved_identifier(symbol.name),
+          module_id, scope_prefix_ + context_.rename_declared_identifier(symbol),
           instance_module_id);
 
       for (const auto *conn : symbol.getPortConnections()) {
@@ -570,7 +572,7 @@ public:
     if (subr_id == kInvalidSubrId) {
       return;
     }
-    const std::string subroutine_name = naming_.rename_reserved_identifier(symbol.name);
+    const std::string subroutine_name = context_.rename_declared_identifier(symbol);
     ExprGraph *expr_graph =
         builder_.create_subroutine(subr_id, current_module_id(), subroutine_name);
     if (!expr_graph) {
@@ -585,7 +587,7 @@ public:
                                    std::string(symbol.name) + "." + std::string(arg->name));
       }
       SignalShape signal_shape = get_signal_shape(arg->getType(), context_.diagnostics);
-      const std::string argument_name = naming_.rename_reserved_identifier(arg->name);
+      const std::string argument_name = context_.rename_declared_identifier(*arg);
       const auto *shape = signal_shape.unpacked_shape();
       const ExprId expr_id =
           shape ? expr_builder.find_or_create_unpacked_input(argument_name, *shape)

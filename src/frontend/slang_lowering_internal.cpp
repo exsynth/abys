@@ -42,6 +42,15 @@ bool expr_sign(const slang::ast::Expression &expr) {
   return expr.type->isSigned();
 }
 
+std::string SlangLoweringContext::rename_declared_identifier(const slang::ast::Symbol &symbol) {
+  auto name = naming.rename_reserved_identifier(symbol.name);
+  if (name != symbol.name && warned_reserved_identifiers.insert(&symbol).second) {
+    diagnostics.warning(DiagnosticId::kLoweringReservedIdentifierRenamed,
+                        std::string(symbol.name) + " -> " + name);
+  }
+  return name;
+}
+
 std::string lower_symbol_name(const slang::ast::Symbol &symbol,
                               const SlangLoweringContext &context) {
   auto it = context.special_symbols.find(&symbol);
@@ -54,7 +63,7 @@ std::string lower_symbol_name(const slang::ast::Symbol &symbol,
 std::string register_symbol_name(const slang::ast::Symbol &symbol, SlangLoweringContext &context,
                                  std::string_view prefix) {
   std::string name(prefix);
-  name += context.naming.rename_reserved_identifier(symbol.name);
+  name += context.rename_declared_identifier(symbol);
   context.special_symbols[&symbol] = name;
   return name;
 }

@@ -21,6 +21,7 @@ enum class DiagnosticId : uint16_t {
   kLoweringSystemCallIgnored,
   kLoweringFullCaseWithDefaultIgnored,
   kLoweringUnconnectedInputPort,
+  kLoweringReservedIdentifierRenamed,
   kLoweringProceduralBlockIgnored,
   kLoweringTaskIgnored,
   kLoweringSubroutineIgnored,

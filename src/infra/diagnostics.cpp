@@ -21,6 +21,8 @@ std::string_view diagnostic_message(DiagnosticId id) {
     return "ignoring full_case on case statement with default";
   case DiagnosticId::kLoweringUnconnectedInputPort:
     return "leaving unconnected input port";
+  case DiagnosticId::kLoweringReservedIdentifierRenamed:
+    return "renamed identifier with reserved prefix";
   case DiagnosticId::kLoweringProceduralBlockIgnored:
     return "ignoring procedural block";
   case DiagnosticId::kLoweringTaskIgnored:
