@@ -85,7 +85,7 @@ bool expr_sign(const slang::ast::Expression &expr);
 std::string lower_symbol_name(const slang::ast::Symbol &symbol,
                               const SlangLoweringContext &context);
 std::string register_symbol_name(const slang::ast::Symbol &symbol, SlangLoweringContext &context,
-                                 std::string_view suffix);
+                                 std::string_view prefix);
 std::string extract_named_value(const slang::ast::Expression &expr,
                                 const SlangLoweringContext &context);
 std::optional<BitIndex> try_extract_constant_index(const slang::ast::Expression &expr);

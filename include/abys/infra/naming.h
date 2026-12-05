@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -12,9 +13,7 @@ class NamingOptions {
 public:
   struct Config {
     std::string reserved_identifier_prefix = "abys_";
-    std::string lowering_scope_marker = "_abys";
-    std::string lowering_scope_separator = "_";
-    std::string lowering_anonymous_block_name = "block";
+    std::string lowering_scope_prefix = "scope_";
     std::string builder_module_variant_prefix = "_abys_variant";
     std::string builder_temporary_prefix = "builder_tmp";
     std::string transformer_temporary_prefix = "transformer_tmp";
@@ -35,10 +34,9 @@ public:
   const std::string &reserved_identifier_prefix() const {
     return config_.reserved_identifier_prefix;
   }
-  const std::string &lowering_scope_marker() const { return config_.lowering_scope_marker; }
-  const std::string &lowering_scope_separator() const { return config_.lowering_scope_separator; }
-  const std::string &lowering_anonymous_block_name() const {
-    return config_.lowering_anonymous_block_name;
+  std::string lowering_scope_prefix(size_t scope_id) const {
+    return config_.reserved_identifier_prefix + config_.lowering_scope_prefix +
+           std::to_string(scope_id) + "_";
   }
   const std::string &builder_module_variant_prefix() const {
     return config_.builder_module_variant_prefix;

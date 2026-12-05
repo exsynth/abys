@@ -2,20 +2,20 @@ module top (
   output  logic a,
   output  logic c);
 
-  logic b_abys_zero_scope;
-  logic b_abys_one_scope;
+  logic abys_scope_0_zero_scope_b;
+  logic abys_scope_2_one_scope_b;
 
 
   always @(*)   begin
-    b_abys_zero_scope = 1'b0;
+    abys_scope_0_zero_scope_b = 1'b0;
   end
   always @(*)   begin
-    a = b_abys_zero_scope;
+    a = abys_scope_0_zero_scope_b;
   end
   always @(*)   begin
-    b_abys_one_scope = 1'b1;
+    abys_scope_2_one_scope_b = 1'b1;
   end
   always @(*)   begin
-    c = b_abys_one_scope;
+    c = abys_scope_2_one_scope_b;
   end
 endmodule

@@ -52,9 +52,9 @@ std::string lower_symbol_name(const slang::ast::Symbol &symbol,
 }
 
 std::string register_symbol_name(const slang::ast::Symbol &symbol, SlangLoweringContext &context,
-                                 std::string_view suffix) {
-  std::string name = context.naming.rename_reserved_identifier(symbol.name);
-  name += suffix;
+                                 std::string_view prefix) {
+  std::string name(prefix);
+  name += context.naming.rename_reserved_identifier(symbol.name);
   context.special_symbols[&symbol] = name;
   return name;
 }

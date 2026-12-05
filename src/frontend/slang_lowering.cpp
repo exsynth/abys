@@ -1,8 +1,11 @@
 #include "abys/frontend/slang_lowering.h"
 #include "slang_lowering_internal.h"
 
+#include <cstdint>
+#include <optional>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 
 namespace abys::frontend {
 
@@ -32,17 +35,26 @@ private:
   std::vector<ModuleId> module_stack_;
   std::unordered_map<const slang::ast::InstanceBodySymbol *, ModuleId> module_ids_;
 
-  std::string suffix_;
-  size_t anonymous_block_count_ = 0;
+  std::string scope_prefix_;
+  std::string scope_path_;
+  size_t next_scope_id_ = 0;
   SlangLoweringContext context_;
   const NamingOptions &naming_;
 
-  template <typename T> void visit_with_suffix(const T &symbol, std::string fragment) {
-    std::string previous = std::move(suffix_);
-    suffix_ = previous.empty() ? naming_.lowering_scope_marker() : previous;
-    suffix_ += std::move(fragment);
+  template <typename T>
+  void visit_scope(const T &symbol, std::optional<int64_t> generate_index = std::nullopt) {
+    const auto previous_path_size = scope_path_.size();
+    if (generate_index) {
+      scope_path_ += "i" + std::to_string(*generate_index) + "_";
+    } else if (!symbol.name.empty()) {
+      scope_path_ += symbol.name;
+      scope_path_ += '_';
+    }
+    auto previous_prefix =
+        std::exchange(scope_prefix_, naming_.lowering_scope_prefix(next_scope_id_++) + scope_path_);
     this->visitDefault(symbol);
-    suffix_ = std::move(previous);
+    scope_prefix_ = std::move(previous_prefix);
+    scope_path_.resize(previous_path_size);
   }
 
   ModuleId current_module_id() const {
@@ -155,18 +167,21 @@ public:
         builder_.create_module(naming_.rename_reserved_identifier(definition.name));
     module_ids_[&symbol] = module_id;
 
+    const auto previous_scope_id = std::exchange(next_scope_id_, 0);
     module_stack_.push_back(module_id);
     this->visitDefault(symbol);
     builder_.resolve_edge_writes(module_id);
     builder_.wire_connections(module_id);
     module_stack_.pop_back();
+    next_scope_id_ = previous_scope_id;
   }
 
   void handle(const slang::ast::InstanceSymbol &symbol) {
-    const std::string suffix = suffix_;
-    suffix_.clear();
+    auto previous_prefix = std::exchange(scope_prefix_, {});
+    auto previous_path = std::exchange(scope_path_, {});
     this->visitDefault(symbol);
-    suffix_ = suffix;
+    scope_prefix_ = std::move(previous_prefix);
+    scope_path_ = std::move(previous_path);
 
     if (current_module_id() != kInvalidModuleId) {
       const ModuleId module_id = current_module_id();
@@ -181,7 +196,8 @@ public:
       const ModuleId instance_module_id = it->second;
 
       const NodeId node_id = builder_.create_instance(
-          module_id, naming_.rename_reserved_identifier(symbol.name) + suffix_, instance_module_id);
+          module_id, scope_prefix_ + naming_.rename_reserved_identifier(symbol.name),
+          instance_module_id);
 
       for (const auto *conn : symbol.getPortConnections()) {
         if (!conn) {
@@ -435,11 +451,11 @@ public:
   }
 
   void handle(const slang::ast::VariableSymbol &symbol) {
-    register_symbol_name(symbol, context_, suffix_);
+    register_symbol_name(symbol, context_, scope_prefix_);
   }
 
   void handle(const slang::ast::NetSymbol &symbol) {
-    const std::string variable_name = register_symbol_name(symbol, context_, suffix_);
+    const std::string variable_name = register_symbol_name(symbol, context_, scope_prefix_);
     const auto *init = symbol.getInitializer();
     if (!init) {
       return;
@@ -629,33 +645,14 @@ public:
     builder_.set_subroutine_output_expr_id(subr_id, ret);
   }
 
-  void handle(const slang::ast::StatementBlockSymbol &symbol) {
-    std::string fragment;
-    if (symbol.name.empty()) {
-      fragment = naming_.lowering_scope_separator() + naming_.lowering_anonymous_block_name() +
-                 std::to_string(anonymous_block_count_++);
-    } else {
-      fragment =
-          naming_.lowering_scope_separator() + naming_.rename_reserved_identifier(symbol.name);
-    }
-    visit_with_suffix(symbol, std::move(fragment));
-  }
+  void handle(const slang::ast::StatementBlockSymbol &symbol) { visit_scope(symbol); }
 
   void handle(const slang::ast::GenerateBlockSymbol &symbol) {
     if (symbol.isUninstantiated) {
       return;
     }
-
-    std::string fragment = naming_.lowering_scope_separator();
-    fragment += naming_.rename_reserved_identifier(symbol.name.empty() ? symbol.getExternalName()
-                                                                       : symbol.name);
-    if (const auto *array_index = symbol.getArrayIndex()) {
-      const auto index = array_index->as<int64_t>();
-      if (index) {
-        fragment += naming_.lowering_scope_separator() + std::to_string(*index);
-      }
-    }
-    visit_with_suffix(symbol, std::move(fragment));
+    const auto *index = symbol.getArrayIndex();
+    visit_scope(symbol, index ? index->as<int64_t>() : std::nullopt);
   }
 
   void handle(const slang::ast::GenerateBlockArraySymbol &symbol) {
@@ -663,8 +660,7 @@ public:
       this->visitDefault(symbol);
       return;
     }
-    visit_with_suffix(symbol, naming_.lowering_scope_separator() +
-                                  naming_.rename_reserved_identifier(symbol.name));
+    visit_scope(symbol);
   }
 
   void handle(const slang::ast::TransparentMemberSymbol &symbol) { this->visitDefault(symbol); }
