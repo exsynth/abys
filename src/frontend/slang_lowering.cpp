@@ -167,21 +167,21 @@ public:
         builder_.create_module(naming_.rename_reserved_identifier(definition.name));
     module_ids_[&symbol] = module_id;
 
+    auto previous_prefix = std::exchange(scope_prefix_, {});
+    auto previous_path = std::exchange(scope_path_, {});
     const auto previous_scope_id = std::exchange(next_scope_id_, 0);
     module_stack_.push_back(module_id);
     this->visitDefault(symbol);
     builder_.resolve_edge_writes(module_id);
     builder_.wire_connections(module_id);
     module_stack_.pop_back();
+    scope_prefix_ = std::move(previous_prefix);
+    scope_path_ = std::move(previous_path);
     next_scope_id_ = previous_scope_id;
   }
 
   void handle(const slang::ast::InstanceSymbol &symbol) {
-    auto previous_prefix = std::exchange(scope_prefix_, {});
-    auto previous_path = std::exchange(scope_path_, {});
     this->visitDefault(symbol);
-    scope_prefix_ = std::move(previous_prefix);
-    scope_path_ = std::move(previous_path);
 
     if (current_module_id() != kInvalidModuleId) {
       const ModuleId module_id = current_module_id();
