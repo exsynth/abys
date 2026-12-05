@@ -59,17 +59,13 @@ void TigBuilder::add_input_spec(ModuleId module_id, NodeId node_id, EdgeSpec inp
 }
 
 ModuleId TigBuilder::create_module(std::string name) {
-  size_t &count = module_name_counts_[name];
-  std::string variant_suffix;
-  if (count == 0) {
-    ++count;
-  } else {
-    variant_suffix = naming_.builder_module_variant_prefix() + std::to_string(count++);
+  const auto variant = module_name_counts_[name]++;
+  if (variant != 0) {
+    name = naming_.builder_variant_name(name, variant);
   }
   ModuleId module_id = static_cast<ModuleId>(design_.modules.size());
   design_.modules.emplace_back();
   design_.modules.back().name = std::move(name);
-  design_.modules.back().variant_suffix = std::move(variant_suffix);
   signal_maps_.emplace_back();
   registered_signal_names_.emplace_back();
   pending_edge_writes_.emplace_back();
@@ -422,8 +418,7 @@ void TigBuilder::wire_connections(ModuleId module_id) {
     const auto it = signal_map.find(spec.name_id);
     if (it == signal_map.end()) {
       diagnostics_.warning(DiagnosticId::kLoweringUnresolvedSignalInput,
-                           module.name + module.variant_suffix + "." +
-                               module.signal_name(spec.name_id));
+                           module.name + "." + module.signal_name(spec.name_id));
       return create_zero_signal(module_id, spec);
     }
     const auto source = it->second;
@@ -472,10 +467,9 @@ ExprGraph *TigBuilder::create_subroutine(SubrId id, ModuleId module_id, std::str
   }
   size_t &count = module_id == kInvalidModuleId ? global_subroutine_name_counts_[name]
                                                 : subroutine_name_counts_.at(module_id)[name];
-  if (count == 0) {
-    ++count;
-  } else {
-    subr.variant_suffix = naming_.builder_module_variant_prefix() + std::to_string(count++);
+  const auto variant = count++;
+  if (variant != 0) {
+    name = naming_.builder_variant_name(name, variant);
   }
   subr.module_id = module_id;
   subr.name = std::move(name);

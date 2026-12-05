@@ -143,7 +143,6 @@ public:
 
   // Module data.
   std::string name;
-  std::string variant_suffix;
   uint64_t transform_name_count = 0;
 
   // Declared module ports in interface order.
@@ -214,7 +213,6 @@ private:
 struct Tig::Subroutine {
   ModuleId module_id = kInvalidModuleId;
   std::string name;
-  std::string variant_suffix;
   std::vector<std::string> input_names;
   std::vector<ExprId> input_expr_ids;
   std::vector<EdgeRef> captures;

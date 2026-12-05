@@ -218,8 +218,7 @@ void TigDumper::dump(std::ostream &os) const {
 
 void TigDumper::emit_subroutine(const Subroutine &subroutine, std::ostream &os) const {
   const auto &graph = subroutine.expr_graph;
-  const std::string emitted_name =
-      make_verilog_identifier(subroutine.name + subroutine.variant_suffix);
+  const std::string emitted_name = make_verilog_identifier(subroutine.name);
   os << "function automatic ";
   emit_typed_name(os, emitted_name, graph.outer_dim(subroutine.output_expr_id),
                   graph.outer_sign(subroutine.output_expr_id), nullptr);
@@ -277,7 +276,7 @@ void TigDumper::emit_output_binds(const Module &module, std::ostream &os) const 
 }
 
 void TigDumper::emit_module_header(const Module &module, std::ostream &os) {
-  os << "module " << make_verilog_identifier(module.name + module.variant_suffix) << " (\n";
+  os << "module " << make_verilog_identifier(module.name) << " (\n";
   bool first = true;
   const auto emit_ports = [&](std::string_view prefix, const std::vector<NameId> &name_ids,
                               const std::vector<SignalWidth> &outer_dims,
@@ -329,8 +328,7 @@ void TigDumper::emit_instances(const Module &module, std::ostream &os) const {
     }
     const auto &child = design_.modules[module.node_module_id(node_id)];
     const std::string instance_name = make_verilog_identifier(module.node_name(node_id));
-    os << "  " << make_verilog_identifier(child.name + child.variant_suffix) << " " << instance_name
-       << " (\n";
+    os << "  " << make_verilog_identifier(child.name) << " " << instance_name << " (\n";
     bool first = true;
     for (size_t i = 0; i < child.input_port_name_ids.size(); ++i) {
       if (!first) {
@@ -1436,8 +1434,7 @@ TigDumper::emit_expr_packed(const ExprGraph &expr_graph, ExprId id,
       operands.push_back(
           emit_expr_packed(expr_graph, operand, names, decl_os, os, indent, assumptions));
     }
-    os << indent << name << " = "
-       << make_verilog_identifier(subroutine.name + subroutine.variant_suffix) << "(";
+    os << indent << name << " = " << make_verilog_identifier(subroutine.name) << "(";
     for (size_t i = 0; i < operands.size(); ++i) {
       if (i != 0) {
         os << ", ";
