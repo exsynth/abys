@@ -23,7 +23,7 @@ void TigBuilder::set_top_module(std::string name) {
 }
 
 std::string TigBuilder::generate_temporary_signal_name() {
-  return naming_.builder_temporary_signal_prefix + std::to_string(temporary_name_count_++);
+  return naming_.builder_temporary_prefix() + std::to_string(temporary_name_count_++);
 }
 
 NameId TigBuilder::intern_signal_name(ModuleId module_id, std::string_view name) {
@@ -64,7 +64,7 @@ ModuleId TigBuilder::create_module(std::string name) {
   if (count == 0) {
     ++count;
   } else {
-    variant_suffix = naming_.builder_module_variant_prefix + std::to_string(count++);
+    variant_suffix = naming_.builder_module_variant_prefix() + std::to_string(count++);
   }
   ModuleId module_id = static_cast<ModuleId>(design_.modules.size());
   design_.modules.emplace_back();
@@ -475,7 +475,7 @@ ExprGraph *TigBuilder::create_subroutine(SubrId id, ModuleId module_id, std::str
   if (count == 0) {
     ++count;
   } else {
-    subr.variant_suffix = naming_.builder_module_variant_prefix + std::to_string(count++);
+    subr.variant_suffix = naming_.builder_module_variant_prefix() + std::to_string(count++);
   }
   subr.module_id = module_id;
   subr.name = std::move(name);

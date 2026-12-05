@@ -209,17 +209,9 @@ void TigTransformer::split_outputs(Tig::Module &module, PortMaps &port_maps) {
           is_op && shape && !invalid_output ? builder->create_unpacked_flatten(root) : root;
       const auto output_name_id = invalid_output ? kInvalidNameId : old_name_id;
       std::string bit_name_prefix;
-      if (output_name_id != kInvalidNameId) {
-        const auto &name = module.signal_name(output_name_id);
-        if (shape || mapping.size() > 1 ||
-            (module.node_kind(node_id) == NodeKind::kFlatten && name.front() != '\\')) {
-          bit_name_prefix = name;
-          if (bit_name_prefix.front() != '\\') {
-            bit_name_prefix.insert(bit_name_prefix.begin(), '\\');
-          } else if (bit_name_prefix.back() == ' ') {
-            bit_name_prefix.pop_back();
-          }
-        }
+      if (output_name_id != kInvalidNameId &&
+          (shape || mapping.size() > 1 || module.node_kind(node_id) == NodeKind::kFlatten)) {
+        bit_name_prefix = module.signal_name(output_name_id);
       }
       for (SignalWidth bit = 0; bit < mapping.size(); ++bit) {
         auto name_id = output_name_id;
@@ -233,7 +225,6 @@ void TigTransformer::split_outputs(Tig::Module &module, PortMaps &port_maps) {
           } else {
             name += "[" + std::to_string(bit) + "]";
           }
-          name += ' ';
           name_id = create_signal_name(module, name);
         }
 

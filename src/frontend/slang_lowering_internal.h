@@ -40,9 +40,11 @@ namespace abys::frontend {
 using namespace abys::ir;
 
 struct SlangLoweringContext {
-  explicit SlangLoweringContext(Diagnostics &diagnostics) : diagnostics(diagnostics) {}
+  SlangLoweringContext(Diagnostics &diagnostics, const NamingOptions &naming)
+      : diagnostics(diagnostics), naming(naming) {}
 
   Diagnostics &diagnostics;
+  const NamingOptions &naming;
   const slang::ast::SubroutineSymbol *current_subroutine = nullptr;
   bool current_subroutine_unsupported = false;
   std::unordered_map<const slang::ast::Symbol *, std::string> special_symbols;
@@ -80,17 +82,12 @@ struct SignalShape {
 const char *definition_kind_to_string(slang::ast::DefinitionKind kind);
 SignalWidth expr_bit_count(const slang::ast::Expression &expr);
 bool expr_sign(const slang::ast::Expression &expr);
-std::string make_verilog_identifier(std::string_view name);
-std::string
-lower_symbol_name(const slang::ast::Symbol &symbol,
-                  std::unordered_map<const slang::ast::Symbol *, std::string> &special_symbols);
-std::string
-register_symbol_name(const slang::ast::Symbol &symbol,
-                     std::unordered_map<const slang::ast::Symbol *, std::string> &special_symbols,
-                     std::string_view suffix = "");
-std::string
-extract_named_value(const slang::ast::Expression &expr,
-                    std::unordered_map<const slang::ast::Symbol *, std::string> &special_symbols);
+std::string lower_symbol_name(const slang::ast::Symbol &symbol,
+                              const SlangLoweringContext &context);
+std::string register_symbol_name(const slang::ast::Symbol &symbol, SlangLoweringContext &context,
+                                 std::string_view suffix);
+std::string extract_named_value(const slang::ast::Expression &expr,
+                                const SlangLoweringContext &context);
 std::optional<BitIndex> try_extract_constant_index(const slang::ast::Expression &expr);
 void get_outer_dim_and_sign(const slang::ast::Type &type, SignalWidth &width, bool &sign,
                             Diagnostics &diagnostics);
@@ -113,7 +110,6 @@ void lower_lhs_assignment(const slang::ast::Expression &whole_lhs, ExprId rhs_id
                           ExprBuilder &expr_builder, SlangLoweringContext &context,
                           const std::unordered_map<std::string, ExprId> *scheduled_assignments,
                           EmitFn &&record) {
-  auto &special_symbols = context.special_symbols;
   assert(rhs_width > 0);
   assert(rhs_width <= static_cast<SignalWidth>(std::numeric_limits<BitIndex>::max()));
   rhs_id = align_unpacked_array_directions(rhs_id, rhs_type, *whole_lhs.type, expr_builder,
@@ -122,7 +118,7 @@ void lower_lhs_assignment(const slang::ast::Expression &whole_lhs, ExprId rhs_id
 
   auto extract_lhs_base_name = [&](auto &&self, const slang::ast::Expression &lhs) -> std::string {
     if (lhs.kind == slang::ast::ExpressionKind::NamedValue) {
-      return extract_named_value(lhs, special_symbols);
+      return extract_named_value(lhs, context);
     }
     if (lhs.kind == slang::ast::ExpressionKind::ElementSelect) {
       const auto &sel = lhs.as<slang::ast::ElementSelectExpression>();
@@ -189,8 +185,8 @@ void lower_lhs_assignment(const slang::ast::Expression &whole_lhs, ExprId rhs_id
         }
         const SignalShape signal_shape = get_signal_shape(*lhs.type, context.diagnostics);
         const auto &shape = *signal_shape.unpacked_shape();
-        const ExprId sequence_base = expr_builder.find_or_create_unpacked_input(
-            extract_named_value(lhs, special_symbols), shape);
+        const ExprId sequence_base =
+            expr_builder.find_or_create_unpacked_input(extract_named_value(lhs, context), shape);
         const auto shape_id = expr_builder.unpacked_shape_id(sequence_base);
         return expr_builder.create_sequence_with_base(expr_id, sequence_base, shape_id);
       }
@@ -198,7 +194,7 @@ void lower_lhs_assignment(const slang::ast::Expression &whole_lhs, ExprId rhs_id
         if (current_id != kInvalidExprId) {
           return current_id;
         }
-        const std::string name = extract_named_value(lhs, special_symbols);
+        const std::string name = extract_named_value(lhs, context);
         return expr_builder.find_or_create_input(name, width, sign);
       });
     }

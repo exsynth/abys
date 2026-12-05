@@ -168,7 +168,7 @@ public:
         return;
       }
     }
-    std::string name = lower_symbol_name(expr.symbol, context_.special_symbols);
+    std::string name = lower_symbol_name(expr.symbol, context_);
     if (type.isUnpackedArray()) {
       const SignalShape signal_shape = get_signal_shape(type, context_.diagnostics);
       expr_stack_.push_back(

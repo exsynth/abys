@@ -42,56 +42,28 @@ bool expr_sign(const slang::ast::Expression &expr) {
   return expr.type->isSigned();
 }
 
-std::string make_verilog_identifier(std::string_view name) {
-  auto is_head = [](unsigned char character) {
-    return std::isalpha(character) != 0 || character == '_';
-  };
-  auto is_body = [](unsigned char character) {
-    return std::isalnum(character) != 0 || character == '_' || character == '$';
-  };
-  if (!name.empty() && is_head(static_cast<unsigned char>(name.front()))) {
-    bool simple = true;
-    for (char character : name) {
-      if (!is_body(static_cast<unsigned char>(character))) {
-        simple = false;
-        break;
-      }
-    }
-    if (simple) {
-      return std::string(name);
-    }
-  }
-
-  return "\\" + std::string(name) + " ";
-}
-
-std::string
-lower_symbol_name(const slang::ast::Symbol &symbol,
-                  std::unordered_map<const slang::ast::Symbol *, std::string> &special_symbols) {
-  auto it = special_symbols.find(&symbol);
-  if (it != special_symbols.end()) {
+std::string lower_symbol_name(const slang::ast::Symbol &symbol,
+                              const SlangLoweringContext &context) {
+  auto it = context.special_symbols.find(&symbol);
+  if (it != context.special_symbols.end()) {
     return it->second;
   }
-  return make_verilog_identifier(symbol.name);
+  return context.naming.rename_reserved_identifier(symbol.name);
 }
 
-std::string
-register_symbol_name(const slang::ast::Symbol &symbol,
-                     std::unordered_map<const slang::ast::Symbol *, std::string> &special_symbols,
-                     std::string_view suffix) {
-  std::string name = std::string(symbol.name);
+std::string register_symbol_name(const slang::ast::Symbol &symbol, SlangLoweringContext &context,
+                                 std::string_view suffix) {
+  std::string name = context.naming.rename_reserved_identifier(symbol.name);
   name += suffix;
-  name = make_verilog_identifier(name);
-  special_symbols[&symbol] = name;
+  context.special_symbols[&symbol] = name;
   return name;
 }
 
-std::string
-extract_named_value(const slang::ast::Expression &expr,
-                    std::unordered_map<const slang::ast::Symbol *, std::string> &special_symbols) {
+std::string extract_named_value(const slang::ast::Expression &expr,
+                                const SlangLoweringContext &context) {
   assert(expr.kind == slang::ast::ExpressionKind::NamedValue);
   const auto &named = expr.as<slang::ast::NamedValueExpression>();
-  return lower_symbol_name(named.symbol, special_symbols);
+  return lower_symbol_name(named.symbol, context);
 }
 
 std::optional<BitIndex> try_extract_constant_index(const slang::ast::Expression &expr) {

@@ -110,8 +110,7 @@ EdgeRef TigTransformer::add_node_output_expr(Tig::Module &module, NodeId node_id
 }
 
 std::string TigTransformer::generate_temporary_name(Tig::Module &module) const {
-  return naming_.transformer_temporary_signal_prefix +
-         std::to_string(module.transform_name_count++);
+  return naming_.transformer_temporary_prefix() + std::to_string(module.transform_name_count++);
 }
 
 NameId TigTransformer::create_signal_name(Tig::Module &module, const std::string &name) {

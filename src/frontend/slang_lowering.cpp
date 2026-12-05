@@ -39,7 +39,7 @@ private:
 
   template <typename T> void visit_with_suffix(const T &symbol, std::string fragment) {
     std::string previous = std::move(suffix_);
-    suffix_ = previous.empty() ? naming_.lowering_scope_marker : previous;
+    suffix_ = previous.empty() ? naming_.lowering_scope_marker() : previous;
     suffix_ += std::move(fragment);
     this->visitDefault(symbol);
     suffix_ = std::move(previous);
@@ -69,14 +69,14 @@ private:
 public:
   SlangLoweringVisitor(TigBuilder &builder, Diagnostics &diagnostics, const PragmaMap &pragmas,
                        const NamingOptions &naming)
-      : builder_(builder), pragmas_(pragmas), context_(diagnostics), naming_(naming) {}
+      : builder_(builder), pragmas_(pragmas), context_(diagnostics, naming), naming_(naming) {}
 
 private:
   std::string extract_output_named_value(const slang::ast::Expression &expr) {
     assert(expr.kind == slang::ast::ExpressionKind::Assignment);
     const auto &assign = expr.as<slang::ast::AssignmentExpression>();
     assert(assign.right().kind == slang::ast::ExpressionKind::EmptyArgument);
-    return extract_named_value(assign.left(), context_.special_symbols);
+    return extract_named_value(assign.left(), context_);
   }
 
 public:
@@ -120,7 +120,8 @@ public:
     if (symbol.direction == slang::ast::ArgumentDirection::In ||
         symbol.direction == slang::ast::ArgumentDirection::Out) {
       const auto module_id = current_module_id();
-      const auto name_id = builder_.intern_signal_name(module_id, symbol.name);
+      const auto name_id =
+          builder_.intern_signal_name(module_id, naming_.rename_reserved_identifier(symbol.name));
       const auto *shape = signal_shape.unpacked_shape();
       const auto shape_id = shape ? builder_.append_unpacked_shape(module_id, *shape)
                                   : ir::Tig::Module::kInvalidUnpackedShapeId;
@@ -150,7 +151,8 @@ public:
       return;
     }
 
-    ModuleId module_id = builder_.create_module(std::string(definition.name));
+    ModuleId module_id =
+        builder_.create_module(naming_.rename_reserved_identifier(definition.name));
     module_ids_[&symbol] = module_id;
 
     module_stack_.push_back(module_id);
@@ -178,8 +180,8 @@ public:
       }
       const ModuleId instance_module_id = it->second;
 
-      const NodeId node_id = builder_.create_instance(module_id, std::string(symbol.name) + suffix_,
-                                                      instance_module_id);
+      const NodeId node_id = builder_.create_instance(
+          module_id, naming_.rename_reserved_identifier(symbol.name) + suffix_, instance_module_id);
 
       for (const auto *conn : symbol.getPortConnections()) {
         if (!conn) {
@@ -211,8 +213,7 @@ public:
             SignalWidth outer_dim;
             bool outer_sign;
             get_outer_dim_and_sign(*expr->type, outer_dim, outer_sign, context_.diagnostics);
-            builder_.add_node_input_spec(module_id, node_id,
-                                         extract_named_value(*expr, context_.special_symbols),
+            builder_.add_node_input_spec(module_id, node_id, extract_named_value(*expr, context_),
                                          outer_dim, outer_sign);
           }
         } else if (port.direction == slang::ast::ArgumentDirection::Out) {
@@ -267,7 +268,7 @@ public:
             builder_.add_node_input(module_id, output_node_id, node_id, port_idx, input_id);
           }
           if (lhs.kind == slang::ast::ExpressionKind::NamedValue) {
-            const std::string output_name = extract_named_value(lhs, context_.special_symbols);
+            const std::string output_name = extract_named_value(lhs, context_);
             if (output_expr_id == kInvalidExprId) {
               add_instance_output(output_name);
             } else {
@@ -434,12 +435,11 @@ public:
   }
 
   void handle(const slang::ast::VariableSymbol &symbol) {
-    register_symbol_name(symbol, context_.special_symbols, suffix_);
+    register_symbol_name(symbol, context_, suffix_);
   }
 
   void handle(const slang::ast::NetSymbol &symbol) {
-    const std::string variable_name =
-        register_symbol_name(symbol, context_.special_symbols, suffix_);
+    const std::string variable_name = register_symbol_name(symbol, context_, suffix_);
     const auto *init = symbol.getInitializer();
     if (!init) {
       return;
@@ -554,8 +554,9 @@ public:
     if (subr_id == kInvalidSubrId) {
       return;
     }
+    const std::string subroutine_name = naming_.rename_reserved_identifier(symbol.name);
     ExprGraph *expr_graph =
-        builder_.create_subroutine(subr_id, current_module_id(), std::string(symbol.name));
+        builder_.create_subroutine(subr_id, current_module_id(), subroutine_name);
     if (!expr_graph) {
       return;
     }
@@ -568,20 +569,21 @@ public:
                                    std::string(symbol.name) + "." + std::string(arg->name));
       }
       SignalShape signal_shape = get_signal_shape(arg->getType(), context_.diagnostics);
-      const std::string name(arg->name);
+      const std::string argument_name = naming_.rename_reserved_identifier(arg->name);
       const auto *shape = signal_shape.unpacked_shape();
-      const ExprId expr_id = shape ? expr_builder.find_or_create_unpacked_input(name, *shape)
-                                   : expr_builder.find_or_create_input(name, signal_shape.outer_dim,
-                                                                       signal_shape.outer_sign);
+      const ExprId expr_id =
+          shape ? expr_builder.find_or_create_unpacked_input(argument_name, *shape)
+                : expr_builder.find_or_create_input(argument_name, signal_shape.outer_dim,
+                                                    signal_shape.outer_sign);
       formal_expr_ids.insert(expr_id);
-      builder_.add_subroutine_input(subr_id, name, expr_id);
+      builder_.add_subroutine_input(subr_id, argument_name, expr_id);
     }
     const auto &return_type = symbol.getReturnType();
     const SignalWidth return_bit_count = return_type.getBitstreamWidth();
     stmt_builder.get_expr_builder().update_value(
-        std::string(symbol.name), stmt_builder.get_expr_builder().find_or_create_const(
-                                      ir::format_fill_constant(return_bit_count, 'x'),
-                                      return_bit_count, return_type.isSigned()));
+        subroutine_name, stmt_builder.get_expr_builder().find_or_create_const(
+                             ir::format_fill_constant(return_bit_count, 'x'), return_bit_count,
+                             return_type.isSigned()));
     const auto *previous_subroutine = context_.current_subroutine;
     const bool previous_subroutine_unsupported = context_.current_subroutine_unsupported;
     context_.current_subroutine = &symbol;
@@ -600,7 +602,7 @@ public:
       }
       return;
     }
-    ExprId ret = stmt_builder.get_expr_builder().get_current_value(symbol.name);
+    ExprId ret = stmt_builder.get_expr_builder().get_current_value(subroutine_name);
     if (ret == kInvalidExprId) {
       context_.diagnostics.error(DiagnosticId::kLoweringUnsupportedExpressionReplacedWithZero,
                                  "function return: " + std::string(symbol.name));
@@ -630,10 +632,11 @@ public:
   void handle(const slang::ast::StatementBlockSymbol &symbol) {
     std::string fragment;
     if (symbol.name.empty()) {
-      fragment = naming_.lowering_scope_separator + naming_.lowering_anonymous_block_name +
+      fragment = naming_.lowering_scope_separator() + naming_.lowering_anonymous_block_name() +
                  std::to_string(anonymous_block_count_++);
     } else {
-      fragment = naming_.lowering_scope_separator + std::string(symbol.name);
+      fragment =
+          naming_.lowering_scope_separator() + naming_.rename_reserved_identifier(symbol.name);
     }
     visit_with_suffix(symbol, std::move(fragment));
   }
@@ -643,15 +646,16 @@ public:
       return;
     }
 
-    std::string frag = naming_.lowering_scope_separator;
-    frag += symbol.name.empty() ? symbol.getExternalName() : symbol.name;
+    std::string fragment = naming_.lowering_scope_separator();
+    fragment += naming_.rename_reserved_identifier(symbol.name.empty() ? symbol.getExternalName()
+                                                                       : symbol.name);
     if (const auto *array_index = symbol.getArrayIndex()) {
-      auto idx = array_index->as<int64_t>();
-      if (idx) {
-        frag += naming_.lowering_scope_separator + std::to_string(*idx);
+      const auto index = array_index->as<int64_t>();
+      if (index) {
+        fragment += naming_.lowering_scope_separator() + std::to_string(*index);
       }
     }
-    visit_with_suffix(symbol, std::move(frag));
+    visit_with_suffix(symbol, std::move(fragment));
   }
 
   void handle(const slang::ast::GenerateBlockArraySymbol &symbol) {
@@ -659,7 +663,8 @@ public:
       this->visitDefault(symbol);
       return;
     }
-    visit_with_suffix(symbol, naming_.lowering_scope_separator + std::string(symbol.name));
+    visit_with_suffix(symbol, naming_.lowering_scope_separator() +
+                                  naming_.rename_reserved_identifier(symbol.name));
   }
 
   void handle(const slang::ast::TransparentMemberSymbol &symbol) { this->visitDefault(symbol); }
@@ -671,7 +676,7 @@ Tig lower_slang_ast_to_ir(const slang::ast::RootSymbol &root, Diagnostics &diagn
   Tig design;
   TigBuilder builder(design, diagnostics, naming);
   if (!top.empty()) {
-    builder.set_top_module(std::string(top));
+    builder.set_top_module(naming.rename_reserved_identifier(top));
   }
   SlangLoweringVisitor visitor(builder, diagnostics, pragmas, naming);
   if (top.empty()) {

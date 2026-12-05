@@ -40,15 +40,16 @@ public:
       return;
     }
     ExprId value = build_expr(*stmt.expr, builder_.get_expr_builder(), context_);
-    const std::string name(context_.current_subroutine->name);
-    builder_.get_expr_builder().update_value(name, value);
-    builder_.scheduled_assignments()[name] = value;
-    builder_.add_output(name, false, value);
+    const std::string subroutine_name =
+        context_.naming.rename_reserved_identifier(context_.current_subroutine->name);
+    builder_.get_expr_builder().update_value(subroutine_name, value);
+    builder_.scheduled_assignments()[subroutine_name] = value;
+    builder_.add_output(subroutine_name, false, value);
   }
 
   void handle(const slang::ast::VariableDeclStatement &stmt) {
     const auto &symbol = stmt.symbol;
-    const std::string name = lower_symbol_name(symbol, context_.special_symbols);
+    const std::string name = lower_symbol_name(symbol, context_);
     builder_.add_local_variable(name);
     auto &expr_builder = builder_.get_expr_builder();
     const auto *init = symbol.getInitializer();
@@ -223,7 +224,7 @@ public:
     if (!stmt.loopVars.empty()) {
       builder_.create_context();
       for (const auto *var : stmt.loopVars) {
-        const std::string name = lower_symbol_name(*var, context_.special_symbols);
+        const std::string name = lower_symbol_name(*var, context_);
         builder_.add_local_variable(name);
         if (const auto *init = var->getInitializer()) {
           ExprId expr_id = build_expr(*init, builder_.get_expr_builder(), context_);

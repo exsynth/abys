@@ -15,6 +15,10 @@
 namespace abys::ir {
 namespace {
 
+std::string format_signal_name(const Tig::Module &module, NodeId node_id, PortIndex port_idx) {
+  return make_verilog_identifier(module.node_output_name(node_id, port_idx));
+}
+
 void emit_typed_name(std::ostream &os, std::string_view name, SignalWidth outer_dim,
                      bool outer_sign, const UnpackedShape *shape) {
   if (shape ? shape->inner_sign : outer_sign) {
@@ -115,7 +119,7 @@ void emit_bound_network(const Tig::Module &module, NodeId node_id, std::ostream 
   network.ForEachPi([&](int id) {
     const auto input_ref = module.node_inputs(node_id)[input++];
     assert(input_ref.node_id != kInvalidNodeId);
-    const auto &name = module.node_output_name(input_ref.node_id, input_ref.port_idx);
+    const auto name = format_signal_name(module, input_ref.node_id, input_ref.port_idx);
     assert(!name.empty());
     names[id] = name;
     widths[id] = module.node_output_outer_dim(input_ref.node_id, input_ref.port_idx);
@@ -144,27 +148,29 @@ void emit_bound_network(const Tig::Module &module, NodeId node_id, std::ostream 
     const SignalWidth width = widths[id];
     const std::string instance_name = module.node_name(node_id) + "_" + std::to_string(id);
     network.ForEachOutput(id, [&](int output_id) {
-      names[output_id] = instance_name + "_" + std::to_string(network.GetOutputIndex(output_id));
+      names[output_id] = make_verilog_identifier(instance_name + "_" +
+                                                 std::to_string(network.GetOutputIndex(output_id)));
       os << "  logic ";
       if (width > 1) {
         os << "[" << (width - 1) << ":0] ";
       }
       os << names[output_id] << ";\n";
     });
-    os << "  " << library.GetCellName(cell) << " " << instance_name;
+    os << "  " << make_verilog_identifier(library.GetCellName(cell)) << " "
+       << make_verilog_identifier(instance_name);
     if (width > 1) {
       os << " [" << (width - 1) << ":0]";
     }
     os << " (\n";
     for (int pin = 0; pin < library.GetNumInputs(cell); ++pin) {
       const int fanin = network.GetFanin(id, pin);
-      os << "    ." << library.GetInputName(cell, pin) << "("
+      os << "    ." << make_verilog_identifier(library.GetInputName(cell, pin)) << "("
          << format_mapped_connection(names[fanin], widths[fanin], width) << "),\n";
     }
     for (int pin = 0; pin < library.GetNumOutputs(cell); ++pin) {
       const int output_id = network.GetOutput(id, pin);
-      os << "    ." << library.GetOutputName(cell, pin) << "(" << names[output_id] << ")"
-         << (pin + 1 == library.GetNumOutputs(cell) ? "\n" : ",\n");
+      os << "    ." << make_verilog_identifier(library.GetOutputName(cell, pin)) << "("
+         << names[output_id] << ")" << (pin + 1 == library.GetNumOutputs(cell) ? "\n" : ",\n");
     }
     os << "  );\n";
   });
@@ -172,7 +178,7 @@ void emit_bound_network(const Tig::Module &module, NodeId node_id, std::ostream 
   output = 0;
   network.ForEachPo([&](int id) {
     const auto port = output++;
-    const auto &name = module.node_output_name(node_id, port);
+    const auto name = format_signal_name(module, node_id, port);
     if (name.empty()) {
       return;
     }
@@ -212,7 +218,8 @@ void TigDumper::dump(std::ostream &os) const {
 
 void TigDumper::emit_subroutine(const Subroutine &subroutine, std::ostream &os) const {
   const auto &graph = subroutine.expr_graph;
-  const std::string emitted_name = subroutine.name + subroutine.variant_suffix;
+  const std::string emitted_name =
+      make_verilog_identifier(subroutine.name + subroutine.variant_suffix);
   os << "function automatic ";
   emit_typed_name(os, emitted_name, graph.outer_dim(subroutine.output_expr_id),
                   graph.outer_sign(subroutine.output_expr_id), nullptr);
@@ -221,8 +228,8 @@ void TigDumper::emit_subroutine(const Subroutine &subroutine, std::ostream &os) 
   for (size_t i = 0; i < subroutine.input_expr_ids.size(); ++i) {
     os << "  input ";
     const ExprId input = subroutine.input_expr_ids[i];
-    emit_typed_name(os, subroutine.input_names[i], graph.outer_dim(input), graph.outer_sign(input),
-                    graph.unpacked_shape(input));
+    emit_typed_name(os, make_verilog_identifier(subroutine.input_names[i]), graph.outer_dim(input),
+                    graph.outer_sign(input), graph.unpacked_shape(input));
     os << (i + 1 == subroutine.input_expr_ids.size() ? "\n" : ",\n");
   }
   os << ");\n";
@@ -262,15 +269,15 @@ void TigDumper::emit_output_binds(const Module &module, std::ostream &os) const 
     }
     const auto source_name_id = module.node_output_name_id(input_ref.node_id, input_ref.port_idx);
     if (source_name_id != kInvalidNameId && source_name_id != port_name_id) {
-      os << "  assign " << module.signal_name(port_name_id) << " = "
-         << module.signal_name(source_name_id) << ";\n";
+      os << "  assign " << make_verilog_identifier(module.signal_name(port_name_id)) << " = "
+         << make_verilog_identifier(module.signal_name(source_name_id)) << ";\n";
     }
   }
   assert(port == module.output_port_name_ids.size());
 }
 
 void TigDumper::emit_module_header(const Module &module, std::ostream &os) {
-  os << "module " << module.name << module.variant_suffix << " (\n";
+  os << "module " << make_verilog_identifier(module.name + module.variant_suffix) << " (\n";
   bool first = true;
   const auto emit_ports = [&](std::string_view prefix, const std::vector<NameId> &name_ids,
                               const std::vector<SignalWidth> &outer_dims,
@@ -282,7 +289,8 @@ void TigDumper::emit_module_header(const Module &module, std::ostream &os) {
       }
       first = false;
       os << prefix;
-      emit_typed_name(os, module.signal_name(name_ids[port]), outer_dims[port], outer_signs[port],
+      emit_typed_name(os, make_verilog_identifier(module.signal_name(name_ids[port])),
+                      outer_dims[port], outer_signs[port],
                       module.unpacked_shape_by_id(shape_ids[port]));
     }
   };
@@ -304,7 +312,8 @@ void TigDumper::emit_signal_decls(const Module &module, std::ostream &os) {
         continue;
       }
       os << "  logic ";
-      emit_typed_name(os, module.signal_name(name_id), module.node_output_outer_dim(node, port),
+      emit_typed_name(os, make_verilog_identifier(module.signal_name(name_id)),
+                      module.node_output_outer_dim(node, port),
                       module.node_output_outer_sign(node, port),
                       module.node_output_shape(node, port));
       os << ";\n";
@@ -319,22 +328,24 @@ void TigDumper::emit_instances(const Module &module, std::ostream &os) const {
       continue;
     }
     const auto &child = design_.modules[module.node_module_id(node_id)];
-    const std::string inst = module.node_name(node_id);
-    os << "  " << child.name << child.variant_suffix << " " << inst << " (\n";
+    const std::string instance_name = make_verilog_identifier(module.node_name(node_id));
+    os << "  " << make_verilog_identifier(child.name + child.variant_suffix) << " " << instance_name
+       << " (\n";
     bool first = true;
     for (size_t i = 0; i < child.input_port_name_ids.size(); ++i) {
       if (!first) {
         os << ",\n";
       }
       first = false;
-      const auto &port_name = child.signal_name(child.input_port_name_ids[i]);
+      const auto port_name =
+          make_verilog_identifier(child.signal_name(child.input_port_name_ids[i]));
       const auto &data_ref = module.node_inputs(node_id)[i];
       os << "    ." << port_name << "(";
       if (data_ref.node_id == kInvalidNodeId) {
         os << "1'bx";
       } else {
         const auto data_node_id = data_ref.node_id;
-        const std::string data_name = module.node_output_name(data_node_id, data_ref.port_idx);
+        const std::string data_name = format_signal_name(module, data_node_id, data_ref.port_idx);
         assert(!data_name.empty());
         os << data_name;
       }
@@ -345,9 +356,10 @@ void TigDumper::emit_instances(const Module &module, std::ostream &os) const {
         os << ",\n";
       }
       first = false;
-      const auto &port_name = child.signal_name(child.output_port_name_ids[i]);
-      const std::string sig = module.node_output_name(node_id, i);
-      os << "    ." << port_name << "(" << sig << ")";
+      const auto port_name =
+          make_verilog_identifier(child.signal_name(child.output_port_name_ids[i]));
+      const std::string signal_name = format_signal_name(module, node_id, i);
+      os << "    ." << port_name << "(" << signal_name << ")";
     }
     os << "  );\n";
   }
@@ -364,7 +376,7 @@ void TigDumper::emit_combinational(const Module &module, std::ostream &os) const
       for (size_t i = 0; i < module.node_output_count(node_id); ++i) {
         const auto root = module.node_output_expr_ids(node_id)[i];
         if (root != kInvalidExprId && !module.node_output_name(node_id, i).empty()) {
-          lhs_names.push_back(module.node_output_name(node_id, i));
+          lhs_names.push_back(format_signal_name(module, node_id, i));
           expr_ids.push_back(root);
         }
       }
@@ -385,12 +397,12 @@ void TigDumper::emit_combinational(const Module &module, std::ostream &os) const
       input_widths.reserve(module.node_inputs(node_id).size());
       for (const auto input_ref : module.node_inputs(node_id)) {
         assert(input_ref.node_id != kInvalidNodeId);
-        inputs.push_back(module.node_output_name(input_ref.node_id, input_ref.port_idx));
+        inputs.push_back(format_signal_name(module, input_ref.node_id, input_ref.port_idx));
         input_widths.push_back(module.node_output_outer_dim(input_ref.node_id, input_ref.port_idx));
         assert(!inputs.back().empty());
       }
       for (PortIndex port = 0; port < module.node_output_count(node_id); ++port) {
-        const std::string &name = module.node_output_name(node_id, port);
+        const auto name = format_signal_name(module, node_id, port);
         if (name.empty()) {
           continue;
         }
@@ -412,7 +424,7 @@ void TigDumper::emit_combinational(const Module &module, std::ostream &os) const
       const size_t driver_count =
           module.node_inputs(node_id).size() / module.node_output_count(node_id);
       for (PortIndex port = 0; port < module.node_output_count(node_id); ++port) {
-        const std::string &name = module.node_output_name(node_id, port);
+        const auto name = format_signal_name(module, node_id, port);
         if (name.empty()) {
           continue;
         }
@@ -436,8 +448,7 @@ void TigDumper::emit_combinational(const Module &module, std::ostream &os) const
                       get_node_input_names(module, input_node_id));
           } else {
             assert(input_ref.port_idx < module.node_output_count(input_node_id));
-            const std::string &input_name =
-                module.node_output_name(input_node_id, input_ref.port_idx);
+            const auto input_name = format_signal_name(module, input_node_id, input_ref.port_idx);
             assert(!input_name.empty());
             os << "    " << name << " = " << input_name << ";\n";
           }
@@ -451,7 +462,7 @@ void TigDumper::emit_combinational(const Module &module, std::ostream &os) const
       const auto &input = module.node_inputs(node_id).front();
       assert(input.node_id != kInvalidNodeId);
       const auto input_node_id = input.node_id;
-      const std::string &input_name = module.node_output_name(input_node_id, input.port_idx);
+      const auto input_name = format_signal_name(module, input_node_id, input.port_idx);
       const auto *shape = module.node_output_shape(input_node_id, input.port_idx);
       const auto unpacked_dims = shape ? std::span<const SignalWidth>(shape->unpacked_dims)
                                        : std::span<const SignalWidth>();
@@ -463,7 +474,7 @@ void TigDumper::emit_combinational(const Module &module, std::ostream &os) const
       for (SignalWidth bit = 0; bit < module.node_output_count(node_id); ++bit) {
         const SignalWidth element = bit / element_width;
         const auto indices = unpacked_indices(element, unpacked_dims);
-        os << "    " << module.node_output_name(node_id, bit) << " = " << input_name;
+        os << "    " << format_signal_name(module, node_id, bit) << " = " << input_name;
         if (unpacked_dims.empty()) {
           os << "[" << bit << "]";
         } else {
@@ -478,17 +489,17 @@ void TigDumper::emit_combinational(const Module &module, std::ostream &os) const
     } else if (module.node_kind(node_id) == Module::NodeKind::kConstant) {
       assert(module.node_output_count(node_id) == 1);
       assert(module.node_inputs(node_id).empty());
-      os << "  assign " << module.node_output_name(node_id, 0) << " = "
+      os << "  assign " << format_signal_name(module, node_id, 0) << " = "
          << module.node_constant_value(node_id) << ";\n";
     } else if (module.node_kind(node_id) == Module::NodeKind::kFold) {
       assert(module.node_output_count(node_id) == 1);
-      const std::string &name = module.node_output_name(node_id, 0);
+      const auto name = format_signal_name(module, node_id, 0);
       assert(!name.empty());
       const auto *shape = module.node_output_shape(node_id, 0);
       const auto emit_input = [&](size_t bit) {
         const auto &input = module.node_inputs(node_id)[bit];
         assert(input.node_id != kInvalidNodeId);
-        os << module.node_output_name(input.node_id, input.port_idx);
+        os << format_signal_name(module, input.node_id, input.port_idx);
       };
       os << "  always @(*) begin\n";
       if (!shape) {
@@ -527,18 +538,17 @@ void TigDumper::emit_combinational(const Module &module, std::ostream &os) const
       assert(module.node_memory_range_flags(node_id).size() ==
              (module.node_inputs(node_id).size() - 2) / 2);
       assert(module.node_output_count(node_id) == 1);
-      const std::string &name = module.node_output_name(node_id, 0);
+      const auto name = format_signal_name(module, node_id, 0);
       assert(!name.empty());
       const auto memory_ref = module.node_inputs(node_id).at(1);
-      const std::string &memory_name =
-          module.node_output_name(memory_ref.node_id, memory_ref.port_idx);
+      const auto memory_name = format_signal_name(module, memory_ref.node_id, memory_ref.port_idx);
       assert(!memory_name.empty());
       std::string access = memory_name;
       for (size_t dimension = 0; dimension < module.node_memory_range_flags(node_id).size();
            ++dimension) {
         const auto index_ref = module.node_inputs(node_id).at(2 + 2 * dimension);
         const auto extent_ref = module.node_inputs(node_id).at(3 + 2 * dimension);
-        const std::string &index = module.node_output_name(index_ref.node_id, index_ref.port_idx);
+        const auto index = format_signal_name(module, index_ref.node_id, index_ref.port_idx);
         assert(!index.empty());
         access += "[" + index;
         if (module.node_memory_range_flags(node_id)[dimension]) {
@@ -579,7 +589,7 @@ void TigDumper::emit_sequential(const Module &module, std::ostream &os) const {
       const auto input = inputs[index];
       if (input.node_id != kInvalidNodeId) {
         joined_edge_states[{input.node_id, input.port_idx}] =
-            module.node_output_name(node_id, index % output_count);
+            format_signal_name(module, node_id, index % output_count);
       }
     }
   }
@@ -590,7 +600,7 @@ void TigDumper::emit_sequential(const Module &module, std::ostream &os) const {
     assert(data_ref.node_id != kInvalidNodeId);
     assert(data_ref.node_id < module.size());
     const auto data_node_id = data_ref.node_id;
-    const std::string data_name = module.node_output_name(data_node_id, data_ref.port_idx);
+    const std::string data_name = format_signal_name(module, data_node_id, data_ref.port_idx);
     if (!data_name.empty()) {
       os << indent << lhs << ((is_nonblocking && !is_merge) ? " <= " : " = ") << data_name << ";\n";
       return;
@@ -608,7 +618,7 @@ void TigDumper::emit_sequential(const Module &module, std::ostream &os) const {
       assert(module.node_memory_range_flags(data_node_id).size() ==
              (module.node_inputs(data_node_id).size() - 2) / 2);
       const auto &enable_ref = module.node_inputs(data_node_id).at(0);
-      const std::string &enable = module.node_output_name(enable_ref.node_id, enable_ref.port_idx);
+      const auto enable = format_signal_name(module, enable_ref.node_id, enable_ref.port_idx);
       assert(!enable.empty());
       bool enable_is_assumed = false;
       bool enable_value = false;
@@ -625,7 +635,7 @@ void TigDumper::emit_sequential(const Module &module, std::ostream &os) const {
       std::string selected_lhs(lhs);
       for (size_t input = 2; input < module.node_inputs(data_node_id).size(); input += 2) {
         const auto &index_ref = module.node_inputs(data_node_id).at(input);
-        const std::string &index = module.node_output_name(index_ref.node_id, index_ref.port_idx);
+        const auto index = format_signal_name(module, index_ref.node_id, index_ref.port_idx);
         assert(!index.empty());
         selected_lhs += "[" + index;
         const size_t dimension = (input - 2) / 2;
@@ -636,7 +646,7 @@ void TigDumper::emit_sequential(const Module &module, std::ostream &os) const {
         selected_lhs += "]";
       }
       const auto &update_ref = module.node_inputs(data_node_id).at(1);
-      const std::string &update = module.node_output_name(update_ref.node_id, update_ref.port_idx);
+      const auto update = format_signal_name(module, update_ref.node_id, update_ref.port_idx);
       assert(!update.empty());
       std::string assignment_indent(indent);
       if (!enable_is_assumed) {
@@ -677,19 +687,19 @@ void TigDumper::emit_sequential(const Module &module, std::ostream &os) const {
     const size_t control = module.node_output_count(state_id);
     const auto &clk_ref = module.node_inputs(state_id)[control];
     const auto clk_node_id = clk_ref.node_id;
-    const std::string clk_name = module.node_output_name(clk_node_id, clk_ref.port_idx);
+    const std::string clk_name = format_signal_name(module, clk_node_id, clk_ref.port_idx);
     std::string rst_name;
     if (module.node_inputs(state_id).size() == control + 2) {
       const auto &rst_ref = module.node_inputs(state_id)[control + 1];
       const auto rst_node_id = rst_ref.node_id;
-      rst_name = module.node_output_name(rst_node_id, rst_ref.port_idx);
+      rst_name = format_signal_name(module, rst_node_id, rst_ref.port_idx);
     }
     for (PortIndex output = 0; output < module.node_output_count(state_id); ++output) {
       const auto &data_ref = module.node_inputs(state_id)[output];
       if (data_ref.node_id == kInvalidNodeId) {
         continue;
       }
-      std::string lhs_name = module.node_output_name(state_id, output);
+      std::string lhs_name = format_signal_name(module, state_id, output);
       if (lhs_name.empty()) {
         const auto it = joined_edge_states.find({state_id, output});
         if (it != joined_edge_states.end()) {
@@ -732,13 +742,13 @@ TigDumper::get_subroutine_input_names(const Subroutine &subroutine) const {
   std::unordered_map<ExprId, std::string> names;
   names.reserve(subroutine.input_names.size() + subroutine.captures.size());
   for (size_t i = 0; i < subroutine.input_names.size(); ++i) {
-    names.emplace(subroutine.input_expr_ids[i], subroutine.input_names[i]);
+    names.emplace(subroutine.input_expr_ids[i], make_verilog_identifier(subroutine.input_names[i]));
   }
   assert(subroutine.captures.size() == subroutine.capture_expr_ids.size());
   for (size_t i = 0; i < subroutine.captures.size(); ++i) {
     const auto capture = subroutine.captures[i];
-    const std::string &name = design_.modules.at(subroutine.module_id)
-                                  .node_output_name(capture.node_id, capture.port_idx);
+    const auto name = format_signal_name(design_.modules.at(subroutine.module_id), capture.node_id,
+                                         capture.port_idx);
     names.emplace(subroutine.capture_expr_ids[i], name);
   }
   return names;
@@ -751,7 +761,7 @@ std::unordered_map<ExprId, std::string> TigDumper::get_node_input_names(const Mo
   names.reserve(module.node_inputs(node_id).size());
   for (size_t port = 0; port < module.node_inputs(node_id).size(); ++port) {
     const auto input = module.node_inputs(node_id)[port];
-    const std::string &name = module.node_output_name(input.node_id, input.port_idx);
+    const auto name = format_signal_name(module, input.node_id, input.port_idx);
     assert(!name.empty());
     names.emplace(module.node_input_expr_ids(node_id)[port], name);
   }
@@ -1091,7 +1101,9 @@ TigDumper::emit_expr_packed(const ExprGraph &expr_graph, ExprId id,
     return it->second;
   }
 
-  auto temp_name = [&]() { return naming_.dumper_temporary_signal_prefix + std::to_string(id); };
+  auto temp_name = [&]() {
+    return make_verilog_identifier(naming_.dumper_temporary_prefix() + std::to_string(id));
+  };
   auto declare_temp = [&](std::string_view name, const UnpackedShape *unpacked_shape = nullptr) {
     decl_os << indent << "logic ";
     emit_typed_name(decl_os, name, expr_graph.outer_dim(id), expr_graph.outer_sign(id),
@@ -1424,7 +1436,8 @@ TigDumper::emit_expr_packed(const ExprGraph &expr_graph, ExprId id,
       operands.push_back(
           emit_expr_packed(expr_graph, operand, names, decl_os, os, indent, assumptions));
     }
-    os << indent << name << " = " << subroutine.name << subroutine.variant_suffix << "(";
+    os << indent << name << " = "
+       << make_verilog_identifier(subroutine.name + subroutine.variant_suffix) << "(";
     for (size_t i = 0; i < operands.size(); ++i) {
       if (i != 0) {
         os << ", ";
