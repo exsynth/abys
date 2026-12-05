@@ -1,0 +1,162 @@
+module top (
+  input [3:0] values [0:3],
+  input [3:0] replacement [0:1],
+  output  logic [3:0] updated [0:3]);
+
+  logic \abys_transformer_tmp0[0][0] ;
+  logic \abys_transformer_tmp0[0][1] ;
+  logic \abys_transformer_tmp0[0][2] ;
+  logic \abys_transformer_tmp0[0][3] ;
+  logic \abys_transformer_tmp0[1][0] ;
+  logic \abys_transformer_tmp0[1][1] ;
+  logic \abys_transformer_tmp0[1][2] ;
+  logic \abys_transformer_tmp0[1][3] ;
+  logic \abys_transformer_tmp0[2][0] ;
+  logic \abys_transformer_tmp0[2][1] ;
+  logic \abys_transformer_tmp0[2][2] ;
+  logic \abys_transformer_tmp0[2][3] ;
+  logic \abys_transformer_tmp0[3][0] ;
+  logic \abys_transformer_tmp0[3][1] ;
+  logic \abys_transformer_tmp0[3][2] ;
+  logic \abys_transformer_tmp0[3][3] ;
+  logic \abys_transformer_tmp1[0] ;
+  logic \abys_transformer_tmp1[1] ;
+  logic \abys_transformer_tmp1[2] ;
+  logic \abys_transformer_tmp1[3] ;
+  logic \abys_transformer_tmp1[4] ;
+  logic \abys_transformer_tmp1[5] ;
+  logic \abys_transformer_tmp1[6] ;
+  logic \abys_transformer_tmp1[7] ;
+  logic \abys_transformer_tmp2[0] ;
+  logic \abys_transformer_tmp2[1] ;
+  logic \abys_transformer_tmp2[2] ;
+  logic \abys_transformer_tmp2[3] ;
+  logic \abys_transformer_tmp2[4] ;
+  logic \abys_transformer_tmp2[5] ;
+  logic \abys_transformer_tmp2[6] ;
+  logic \abys_transformer_tmp2[7] ;
+  logic \abys_transformer_tmp2[8] ;
+  logic \abys_transformer_tmp2[9] ;
+  logic \abys_transformer_tmp2[10] ;
+  logic \abys_transformer_tmp2[11] ;
+  logic \abys_transformer_tmp2[12] ;
+  logic \abys_transformer_tmp2[13] ;
+  logic \abys_transformer_tmp2[14] ;
+  logic \abys_transformer_tmp2[15] ;
+
+
+  always @(*)   begin
+    logic abys_dumper_tmp52;
+    logic [3:0] abys_dumper_tmp50 [0:3];
+    logic [15:0] abys_dumper_tmp20;
+    logic [3:0] abys_dumper_tmp21 [0:3];
+    logic [15:0] abys_dumper_tmp38;
+    logic [3:0] abys_dumper_tmp39 [0:3];
+    logic [15:0] abys_dumper_tmp51;
+    logic abys_dumper_tmp53;
+    logic abys_dumper_tmp54;
+    logic abys_dumper_tmp55;
+    logic abys_dumper_tmp56;
+    logic abys_dumper_tmp57;
+    logic abys_dumper_tmp58;
+    logic abys_dumper_tmp59;
+    logic abys_dumper_tmp60;
+    logic abys_dumper_tmp61;
+    logic abys_dumper_tmp62;
+    logic abys_dumper_tmp63;
+    logic abys_dumper_tmp64;
+    logic abys_dumper_tmp65;
+    logic abys_dumper_tmp66;
+    logic abys_dumper_tmp67;
+    abys_dumper_tmp20 = {\abys_transformer_tmp0[3][3] , \abys_transformer_tmp0[3][2] , \abys_transformer_tmp0[3][1] , \abys_transformer_tmp0[3][0] , \abys_transformer_tmp0[2][3] , \abys_transformer_tmp0[2][2] , \abys_transformer_tmp0[2][1] , \abys_transformer_tmp0[2][0] , \abys_transformer_tmp0[1][3] , \abys_transformer_tmp0[1][2] , \abys_transformer_tmp0[1][1] , \abys_transformer_tmp0[1][0] , \abys_transformer_tmp0[0][3] , \abys_transformer_tmp0[0][2] , \abys_transformer_tmp0[0][1] , \abys_transformer_tmp0[0][0] };
+    abys_dumper_tmp21[0] = {abys_dumper_tmp20}[0 +: 4];
+    abys_dumper_tmp21[1] = {abys_dumper_tmp20}[4 +: 4];
+    abys_dumper_tmp21[2] = {abys_dumper_tmp20}[8 +: 4];
+    abys_dumper_tmp21[3] = {abys_dumper_tmp20}[12 +: 4];
+    abys_dumper_tmp50 = abys_dumper_tmp21;
+    abys_dumper_tmp38 = {\abys_transformer_tmp2[15] , \abys_transformer_tmp2[14] , \abys_transformer_tmp2[13] , \abys_transformer_tmp2[12] , \abys_transformer_tmp2[11] , \abys_transformer_tmp2[10] , \abys_transformer_tmp2[9] , \abys_transformer_tmp2[8] , \abys_transformer_tmp2[7] , \abys_transformer_tmp2[6] , \abys_transformer_tmp2[5] , \abys_transformer_tmp2[4] , \abys_transformer_tmp2[3] , \abys_transformer_tmp2[2] , \abys_transformer_tmp2[1] , \abys_transformer_tmp2[0] };
+    abys_dumper_tmp39[0] = {abys_dumper_tmp38}[0 +: 4];
+    abys_dumper_tmp39[1] = {abys_dumper_tmp38}[4 +: 4];
+    abys_dumper_tmp39[2] = {abys_dumper_tmp38}[8 +: 4];
+    abys_dumper_tmp39[3] = {abys_dumper_tmp38}[12 +: 4];
+    abys_dumper_tmp50 = abys_dumper_tmp39;
+    abys_dumper_tmp50[1][0] = \abys_transformer_tmp1[0] ;
+    abys_dumper_tmp50[1][1] = \abys_transformer_tmp1[1] ;
+    abys_dumper_tmp50[1][2] = \abys_transformer_tmp1[2] ;
+    abys_dumper_tmp50[1][3] = \abys_transformer_tmp1[3] ;
+    abys_dumper_tmp50[2][0] = \abys_transformer_tmp1[4] ;
+    abys_dumper_tmp50[2][1] = \abys_transformer_tmp1[5] ;
+    abys_dumper_tmp50[2][2] = \abys_transformer_tmp1[6] ;
+    abys_dumper_tmp50[2][3] = \abys_transformer_tmp1[7] ;
+    abys_dumper_tmp51[0 +: 4] = abys_dumper_tmp50[0];
+    abys_dumper_tmp51[4 +: 4] = abys_dumper_tmp50[1];
+    abys_dumper_tmp51[8 +: 4] = abys_dumper_tmp50[2];
+    abys_dumper_tmp51[12 +: 4] = abys_dumper_tmp50[3];
+    abys_dumper_tmp52 = ((abys_dumper_tmp51 >> (1'b0)) & {1{1'b1}});
+    abys_dumper_tmp53 = ((abys_dumper_tmp51 >> (1'b1)) & {1{1'b1}});
+    abys_dumper_tmp54 = ((abys_dumper_tmp51 >> (2'b10)) & {1{1'b1}});
+    abys_dumper_tmp55 = ((abys_dumper_tmp51 >> (2'b11)) & {1{1'b1}});
+    abys_dumper_tmp56 = ((abys_dumper_tmp51 >> (3'b100)) & {1{1'b1}});
+    abys_dumper_tmp57 = ((abys_dumper_tmp51 >> (3'b101)) & {1{1'b1}});
+    abys_dumper_tmp58 = ((abys_dumper_tmp51 >> (3'b110)) & {1{1'b1}});
+    abys_dumper_tmp59 = ((abys_dumper_tmp51 >> (3'b111)) & {1{1'b1}});
+    abys_dumper_tmp60 = ((abys_dumper_tmp51 >> (4'b1000)) & {1{1'b1}});
+    abys_dumper_tmp61 = ((abys_dumper_tmp51 >> (4'b1001)) & {1{1'b1}});
+    abys_dumper_tmp62 = ((abys_dumper_tmp51 >> (4'b1010)) & {1{1'b1}});
+    abys_dumper_tmp63 = ((abys_dumper_tmp51 >> (4'b1011)) & {1{1'b1}});
+    abys_dumper_tmp64 = ((abys_dumper_tmp51 >> (4'b1100)) & {1{1'b1}});
+    abys_dumper_tmp65 = ((abys_dumper_tmp51 >> (4'b1101)) & {1{1'b1}});
+    abys_dumper_tmp66 = ((abys_dumper_tmp51 >> (4'b1110)) & {1{1'b1}});
+    abys_dumper_tmp67 = ((abys_dumper_tmp51 >> (4'b1111)) & {1{1'b1}});
+    \abys_transformer_tmp0[0][0]  = abys_dumper_tmp52;
+    \abys_transformer_tmp0[0][1]  = abys_dumper_tmp53;
+    \abys_transformer_tmp0[0][2]  = abys_dumper_tmp54;
+    \abys_transformer_tmp0[0][3]  = abys_dumper_tmp55;
+    \abys_transformer_tmp0[1][0]  = abys_dumper_tmp56;
+    \abys_transformer_tmp0[1][1]  = abys_dumper_tmp57;
+    \abys_transformer_tmp0[1][2]  = abys_dumper_tmp58;
+    \abys_transformer_tmp0[1][3]  = abys_dumper_tmp59;
+    \abys_transformer_tmp0[2][0]  = abys_dumper_tmp60;
+    \abys_transformer_tmp0[2][1]  = abys_dumper_tmp61;
+    \abys_transformer_tmp0[2][2]  = abys_dumper_tmp62;
+    \abys_transformer_tmp0[2][3]  = abys_dumper_tmp63;
+    \abys_transformer_tmp0[3][0]  = abys_dumper_tmp64;
+    \abys_transformer_tmp0[3][1]  = abys_dumper_tmp65;
+    \abys_transformer_tmp0[3][2]  = abys_dumper_tmp66;
+    \abys_transformer_tmp0[3][3]  = abys_dumper_tmp67;
+  end
+  always @(*) begin
+    updated[0] = {\abys_transformer_tmp0[0][3] , \abys_transformer_tmp0[0][2] , \abys_transformer_tmp0[0][1] , \abys_transformer_tmp0[0][0] };
+    updated[1] = {\abys_transformer_tmp0[1][3] , \abys_transformer_tmp0[1][2] , \abys_transformer_tmp0[1][1] , \abys_transformer_tmp0[1][0] };
+    updated[2] = {\abys_transformer_tmp0[2][3] , \abys_transformer_tmp0[2][2] , \abys_transformer_tmp0[2][1] , \abys_transformer_tmp0[2][0] };
+    updated[3] = {\abys_transformer_tmp0[3][3] , \abys_transformer_tmp0[3][2] , \abys_transformer_tmp0[3][1] , \abys_transformer_tmp0[3][0] };
+  end
+  always @(*) begin
+    \abys_transformer_tmp1[0]  = replacement[0][0];
+    \abys_transformer_tmp1[1]  = replacement[0][1];
+    \abys_transformer_tmp1[2]  = replacement[0][2];
+    \abys_transformer_tmp1[3]  = replacement[0][3];
+    \abys_transformer_tmp1[4]  = replacement[1][0];
+    \abys_transformer_tmp1[5]  = replacement[1][1];
+    \abys_transformer_tmp1[6]  = replacement[1][2];
+    \abys_transformer_tmp1[7]  = replacement[1][3];
+  end
+  always @(*) begin
+    \abys_transformer_tmp2[0]  = values[0][0];
+    \abys_transformer_tmp2[1]  = values[0][1];
+    \abys_transformer_tmp2[2]  = values[0][2];
+    \abys_transformer_tmp2[3]  = values[0][3];
+    \abys_transformer_tmp2[4]  = values[1][0];
+    \abys_transformer_tmp2[5]  = values[1][1];
+    \abys_transformer_tmp2[6]  = values[1][2];
+    \abys_transformer_tmp2[7]  = values[1][3];
+    \abys_transformer_tmp2[8]  = values[2][0];
+    \abys_transformer_tmp2[9]  = values[2][1];
+    \abys_transformer_tmp2[10]  = values[2][2];
+    \abys_transformer_tmp2[11]  = values[2][3];
+    \abys_transformer_tmp2[12]  = values[3][0];
+    \abys_transformer_tmp2[13]  = values[3][1];
+    \abys_transformer_tmp2[14]  = values[3][2];
+    \abys_transformer_tmp2[15]  = values[3][3];
+  end
+endmodule

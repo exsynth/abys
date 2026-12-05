@@ -25,8 +25,8 @@ TEST_CASE("lower SystemVerilog to the expected TIG dump", "[frontend]") {
       const auto expected_diagnostics = std::filesystem::exists(diagnostics_path)
                                             ? abys::test::read_file(diagnostics_path)
                                             : std::string();
-      const auto output = abys::test::lower_and_dump(abys::test::read_file(input_path),
-                                                     input_path.string(), expected_diagnostics);
+      const auto output = abys::test::lower_and_dump(
+          abys::test::read_file(input_path), input_path.filename().string(), expected_diagnostics);
       CHECK(output == abys::test::read_file(test / "expected.sv"));
     }
   }

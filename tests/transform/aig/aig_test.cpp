@@ -24,13 +24,15 @@ TEST_CASE("extract and-inverter graphs", "[transform]") {
 
   for (const auto &fixture_dir : fixture_dirs) {
     DYNAMIC_SECTION(fixture_dir.lexically_relative(fixture_root).string()) {
-      const std::string source = abys::test::read_file(fixture_dir / "input.sv");
+      const auto input_path = fixture_dir / "input.sv";
+      const std::string source = abys::test::read_file(input_path);
+      const std::string source_name = input_path.filename().string();
 
       std::ostringstream diagnostic_output;
       abys::Diagnostics diagnostics(diagnostic_output);
       abys::NamingOptions naming;
       auto result =
-          abys::build_tig_from_systemverilog_text(source, "aig.sv", "top", diagnostics, naming);
+          abys::build_tig_from_systemverilog_text(source, source_name, "top", diagnostics, naming);
       REQUIRE(result.ok);
 
       abys::ir::TigTransformer(result.design, diagnostics, naming).aig();
@@ -42,8 +44,8 @@ TEST_CASE("extract and-inverter graphs", "[transform]") {
 
       const auto bus_expected_path = fixture_dir / "expected_bus.sv";
       if (std::filesystem::exists(bus_expected_path)) {
-        auto bus_result =
-            abys::build_tig_from_systemverilog_text(source, "aig.sv", "top", diagnostics, naming);
+        auto bus_result = abys::build_tig_from_systemverilog_text(source, source_name, "top",
+                                                                  diagnostics, naming);
         REQUIRE(bus_result.ok);
         abys::ir::TigTransformer(bus_result.design, diagnostics, naming).aig(true);
         std::ostringstream bus_output;

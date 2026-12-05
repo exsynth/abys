@@ -23,13 +23,15 @@ TEST_CASE("infer memory across subroutine flattening", "[transform]") {
 
   for (const auto &fixture_dir : fixture_dirs) {
     DYNAMIC_SECTION(fixture_dir.lexically_relative(fixture_root).string()) {
-      const std::string source = abys::test::read_file(fixture_dir / "input.sv");
+      const auto input_path = fixture_dir / "input.sv";
+      const std::string source = abys::test::read_file(input_path);
+      const std::string source_name = input_path.filename().string();
 
       std::ostringstream diagnostic_output;
       abys::Diagnostics diagnostics(diagnostic_output);
       abys::NamingOptions naming;
-      auto result = abys::build_tig_from_systemverilog_text(source, "infer_memory.sv", "top",
-                                                            diagnostics, naming);
+      auto result =
+          abys::build_tig_from_systemverilog_text(source, source_name, "top", diagnostics, naming);
       REQUIRE(result.ok);
 
       abys::ir::TigTransformer transformer(result.design, diagnostics, naming);

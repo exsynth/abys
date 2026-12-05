@@ -20,7 +20,9 @@
 namespace {
 
 void check_fixture(const std::filesystem::path &fixture_dir) {
-  const std::string source = abys::test::read_file(fixture_dir / "input.sv");
+  const auto input_path = fixture_dir / "input.sv";
+  const std::string source = abys::test::read_file(input_path);
+  const std::string source_name = input_path.filename().string();
   const std::string library_source = abys::test::read_file(fixture_dir / "library.lib");
 
   std::ostringstream diagnostic_output;
@@ -34,7 +36,7 @@ void check_fixture(const std::filesystem::path &fixture_dir) {
   auto mapping_library = std::make_shared<abys::mapping::Library>(*cell_library, diagnostics);
 
   auto result =
-      abys::build_tig_from_systemverilog_text(source, "map.sv", "top", diagnostics, naming);
+      abys::build_tig_from_systemverilog_text(source, source_name, "top", diagnostics, naming);
   REQUIRE(result.ok);
   abys::ir::TigTransformer transformer(result.design, diagnostics, naming);
   transformer.aig();
@@ -49,7 +51,7 @@ void check_fixture(const std::filesystem::path &fixture_dir) {
   const auto bus_expected_path = fixture_dir / "expected_bus.sv";
   if (std::filesystem::exists(bus_expected_path)) {
     auto bus_result =
-        abys::build_tig_from_systemverilog_text(source, "map.sv", "top", diagnostics, naming);
+        abys::build_tig_from_systemverilog_text(source, source_name, "top", diagnostics, naming);
     REQUIRE(bus_result.ok);
     abys::ir::TigTransformer bus_transformer(bus_result.design, diagnostics, naming);
     bus_transformer.aig(true);

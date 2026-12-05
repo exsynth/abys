@@ -29,7 +29,9 @@ TEST_CASE("map arithmetic logic", "[transform]") {
 
   for (const auto &fixture_dir : fixture_dirs) {
     DYNAMIC_SECTION(fixture_dir.lexically_relative(fixture_root).string()) {
-      const std::string source = abys::test::read_file(fixture_dir / "input.sv");
+      const auto input_path = fixture_dir / "input.sv";
+      const std::string source = abys::test::read_file(input_path);
+      const std::string source_name = input_path.filename().string();
       const std::string library_source = abys::test::read_file(fixture_dir / "library.lib");
 
       std::ostringstream diagnostic_output;
@@ -43,7 +45,7 @@ TEST_CASE("map arithmetic logic", "[transform]") {
       auto mapping_library = std::make_shared<abys::mapping::Library>(*cell_library, diagnostics);
 
       auto result =
-          abys::build_tig_from_systemverilog_text(source, "arith.sv", "top", diagnostics, naming);
+          abys::build_tig_from_systemverilog_text(source, source_name, "top", diagnostics, naming);
       REQUIRE(result.ok);
       abys::ir::TigTransformer transformer(result.design, diagnostics, naming);
       std::shared_ptr<const boop::CellLibrary> cells(mapping_library, &mapping_library->cells());
