@@ -1,0 +1,1 @@
+warning: ignoring non-synthesizable system call: $display
