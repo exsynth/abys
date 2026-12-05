@@ -6,14 +6,14 @@ module top (
 
 
   always @(*)   begin
-    logic [7:0] abys_dumper_tmp9 [0:0];
-    logic signed [32:0] abys_dumper_tmp6;
-    logic [7:0] abys_dumper_tmp11;
-    abys_dumper_tmp9 = updated;
-    abys_dumper_tmp6 = 32'sb0;
-    abys_dumper_tmp9[abys_dumper_tmp6 +: 1'b1] = values;
-    abys_dumper_tmp11 = abys_dumper_tmp9[32'sb0];
-    result = abys_dumper_tmp11;
-    updated[abys_dumper_tmp6 +: 1'b1] = values;
+    logic [7:0] abys_dumper_tmp11 [0:0];
+    logic signed [32:0] abys_dumper_tmp8;
+    logic [7:0] abys_dumper_tmp13;
+    abys_dumper_tmp11 = updated;
+    abys_dumper_tmp8 = 32'sb0;
+    abys_dumper_tmp11[abys_dumper_tmp8 +: 1'b1] = values;
+    abys_dumper_tmp13 = abys_dumper_tmp11[32'sb0];
+    result = abys_dumper_tmp13;
+    updated[abys_dumper_tmp8 +: 1'b1] = values;
   end
 endmodule

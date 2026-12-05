@@ -8,13 +8,13 @@ module top (
 
 
   always @(*)   begin
-    logic [7:0] abys_dumper_tmp4;
-    logic [7:0] abys_dumper_tmp7;
-    abys_dumper_tmp4 = values[1'b1];
-    abys_dumper_tmp7 = values[2'b11];
+    logic [7:0] abys_dumper_tmp6;
+    logic [7:0] abys_dumper_tmp9;
+    abys_dumper_tmp6 = values[1'b1];
+    abys_dumper_tmp9 = values[2'b11];
     updated[0] = update1;
-    updated[1] = abys_dumper_tmp4;
+    updated[1] = abys_dumper_tmp6;
     updated[2] = update2;
-    updated[3] = abys_dumper_tmp7;
+    updated[3] = abys_dumper_tmp9;
   end
 endmodule

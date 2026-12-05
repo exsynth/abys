@@ -1,0 +1,1 @@
+warning: ignoring full_case on case statement with default

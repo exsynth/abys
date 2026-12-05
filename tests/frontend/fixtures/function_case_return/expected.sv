@@ -23,8 +23,8 @@ endfunction
 
 
   always @(*)   begin
-    logic [1:0] abys_dumper_tmp3;
-    abys_dumper_tmp3 = select_value(select_i);
-    value_o = abys_dumper_tmp3;
+    logic [1:0] abys_dumper_tmp5;
+    abys_dumper_tmp5 = select_value(select_i);
+    value_o = abys_dumper_tmp5;
   end
 endmodule

@@ -15,10 +15,10 @@ module top (
   end
   always @(posedge clk) begin
     begin
-      logic [1:0] abys_dumper_tmp6;
-      abys_dumper_tmp6 = q;
-      abys_dumper_tmp6[1'b0] = edge_data;
-      abys_builder_tmp0 <= abys_dumper_tmp6;
+      logic [1:0] abys_dumper_tmp8;
+      abys_dumper_tmp8 = q;
+      abys_dumper_tmp8[1'b0] = edge_data;
+      abys_builder_tmp0 <= abys_dumper_tmp8;
     end
   end
 endmodule

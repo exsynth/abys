@@ -7,8 +7,8 @@ module top (
 
 
   always @(*)   begin
-      logic [7:0] abys_dumper_tmp11;
-      abys_dumper_tmp11 = (a ^ b);
+      logic [7:0] abys_dumper_tmp13;
+      abys_dumper_tmp13 = (a ^ b);
     case (selector)
     3'b0, 3'b10: begin
       y = a;
@@ -17,7 +17,7 @@ module top (
       y = b;
     end
     default: begin
-      y = abys_dumper_tmp11;
+      y = abys_dumper_tmp13;
     end
     endcase
   end

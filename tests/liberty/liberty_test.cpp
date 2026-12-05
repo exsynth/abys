@@ -1,7 +1,5 @@
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -13,16 +11,7 @@
 #include "abys/liberty/library.h"
 #include "abys/liberty/parser.h"
 #include "abys/liberty/writer.h"
-
-namespace {
-
-std::string read_file(const std::filesystem::path &path) {
-  std::ifstream file(path);
-  REQUIRE(file.is_open());
-  return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-}
-
-} // namespace
+#include "utils.h"
 
 TEST_CASE("read and write Liberty libraries", "[liberty]") {
   const std::filesystem::path fixture_root = ABYS_LIBRARY_FIXTURE_DIR;
@@ -40,7 +29,8 @@ TEST_CASE("read and write Liberty libraries", "[liberty]") {
       const auto input_path = fixture_dir / (fixture_name.string() + ".lib");
       std::ostringstream diagnostic_output;
       abys::Diagnostics diagnostics(diagnostic_output);
-      auto ast = abys::liberty::parse(read_file(input_path), diagnostics, input_path.string());
+      auto ast =
+          abys::liberty::parse(abys::test::read_file(input_path), diagnostics, input_path.string());
       REQUIRE(ast.has_value());
       auto library =
           abys::liberty::build_cell_library(std::move(*ast), diagnostics, input_path.string());
@@ -49,7 +39,7 @@ TEST_CASE("read and write Liberty libraries", "[liberty]") {
 
       std::ostringstream output;
       abys::liberty::write(*library, output);
-      const std::string expected = read_file(fixture_dir / "abys_normalized.lib");
+      const std::string expected = abys::test::read_file(fixture_dir / "abys_normalized.lib");
       const size_t library_begin = expected.find("\nlibrary (");
       REQUIRE(library_begin != std::string::npos);
       CHECK(output.str() == expected.substr(library_begin + 1));

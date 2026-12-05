@@ -7,9 +7,9 @@ module top (
 
 
   always @(*)   begin
-    logic [15:0] abys_dumper_tmp4;
-    abys_dumper_tmp4 = {a_i, b_i};
-    packed_o = abys_dumper_tmp4;
+    logic [15:0] abys_dumper_tmp6;
+    abys_dumper_tmp6 = {a_i, b_i};
+    packed_o = abys_dumper_tmp6;
   end
   always @(*)   begin
     unpacked_o[0] = a_i;

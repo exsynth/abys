@@ -10,9 +10,9 @@ module top (
     .y(y)  );
 
   always @(*)   begin
-    logic [7:0] abys_dumper_tmp4;
-    abys_dumper_tmp4 = (a + b);
-    abys_builder_tmp0 = abys_dumper_tmp4;
+    logic [7:0] abys_dumper_tmp6;
+    abys_dumper_tmp6 = (a + b);
+    abys_builder_tmp0 = abys_dumper_tmp6;
   end
 endmodule
 
@@ -23,8 +23,8 @@ module child (
 
 
   always @(*)   begin
-    logic [7:0] abys_dumper_tmp3;
-    abys_dumper_tmp3 = (~a);
-    y = abys_dumper_tmp3;
+    logic [7:0] abys_dumper_tmp5;
+    abys_dumper_tmp5 = (~a);
+    y = abys_dumper_tmp5;
   end
 endmodule

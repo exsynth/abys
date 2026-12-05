@@ -7,34 +7,34 @@ module top (
 
 
   always @(*)   begin
-    logic [7:0] abys_dumper_tmp29 [0:2];
-    logic [7:0] abys_dumper_tmp31;
-    abys_dumper_tmp29 = memory;
-    abys_dumper_tmp29[32'sb0] = 8'b10001;
-    abys_dumper_tmp29[32'sb1] = 8'b100010;
-    abys_dumper_tmp29[32'sb10] = 8'b110011;
+    logic [7:0] abys_dumper_tmp31 [0:2];
+    logic [7:0] abys_dumper_tmp33;
+    abys_dumper_tmp31 = memory;
+    abys_dumper_tmp31[32'sb0] = 8'b10001;
+    abys_dumper_tmp31[32'sb1] = 8'b100010;
+    abys_dumper_tmp31[32'sb10] = 8'b110011;
     case (select)
     2'b0: begin
-      abys_dumper_tmp29[32'sb0] = 8'b10001;
-      abys_dumper_tmp29[32'sb1] = 8'b100010;
-      abys_dumper_tmp29[32'sb10] = 8'b110011;
-      abys_dumper_tmp29[32'sb0] = a;
+      abys_dumper_tmp31[32'sb0] = 8'b10001;
+      abys_dumper_tmp31[32'sb1] = 8'b100010;
+      abys_dumper_tmp31[32'sb10] = 8'b110011;
+      abys_dumper_tmp31[32'sb0] = a;
     end
     2'b1: begin
-      abys_dumper_tmp29[32'sb0] = 8'b10001;
-      abys_dumper_tmp29[32'sb1] = 8'b100010;
-      abys_dumper_tmp29[32'sb10] = 8'b110011;
-      abys_dumper_tmp29[32'sb1] = a;
+      abys_dumper_tmp31[32'sb0] = 8'b10001;
+      abys_dumper_tmp31[32'sb1] = 8'b100010;
+      abys_dumper_tmp31[32'sb10] = 8'b110011;
+      abys_dumper_tmp31[32'sb1] = a;
     end
     default: begin
-      abys_dumper_tmp29[32'sb0] = 8'b10001;
-      abys_dumper_tmp29[32'sb1] = 8'b100010;
-      abys_dumper_tmp29[32'sb10] = 8'b110011;
-      abys_dumper_tmp29[32'sb10] = a;
+      abys_dumper_tmp31[32'sb0] = 8'b10001;
+      abys_dumper_tmp31[32'sb1] = 8'b100010;
+      abys_dumper_tmp31[32'sb10] = 8'b110011;
+      abys_dumper_tmp31[32'sb10] = a;
     end
     endcase
-    abys_dumper_tmp31 = abys_dumper_tmp29[32'sb1];
-    y = abys_dumper_tmp31;
+    abys_dumper_tmp33 = abys_dumper_tmp31[32'sb1];
+    y = abys_dumper_tmp33;
     memory[32'sb0] = 8'b10001;
     memory[32'sb1] = 8'b100010;
     memory[32'sb10] = 8'b110011;

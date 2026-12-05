@@ -6,16 +6,16 @@ module top (
 
 
   always @(*)   begin
-    logic [7:0] abys_dumper_tmp4;
-    logic [7:0] abys_dumper_tmp5;
     logic [7:0] abys_dumper_tmp6;
-    abys_dumper_tmp4 = (~a);
+    logic [7:0] abys_dumper_tmp7;
+    logic [7:0] abys_dumper_tmp8;
+    abys_dumper_tmp6 = (~a);
     if (enable) begin
-      abys_dumper_tmp5 = abys_dumper_tmp4;
+      abys_dumper_tmp7 = abys_dumper_tmp6;
     end else begin
-      abys_dumper_tmp5 = a;
+      abys_dumper_tmp7 = a;
     end
-    abys_dumper_tmp6 = abys_dumper_tmp5;
-    y = abys_dumper_tmp6;
+    abys_dumper_tmp8 = abys_dumper_tmp7;
+    y = abys_dumper_tmp8;
   end
 endmodule
