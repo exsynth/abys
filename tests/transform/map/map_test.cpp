@@ -1,75 +1,29 @@
 #include <filesystem>
-#include <memory>
-#include <sstream>
-#include <string>
-#include <utility>
 
 #include "catch_amalgamated.hpp"
 
-#include "abys/frontend/api.h"
-#include "abys/infra/naming.h"
-#include "abys/ir/tig_dumper.h"
-#include "abys/ir/tig_transformer.h"
-#include "abys/liberty/library.h"
-#include "abys/liberty/parser.h"
-#include "abys/mapping/library.h"
 #include "sv_fixture.h"
-
-namespace {
-
-void check_fixture(const std::filesystem::path &fixture_dir) {
-  const auto input_path = fixture_dir / "input.sv";
-  const std::string source = abys::test::read_file(input_path);
-  const std::string source_name = input_path.filename().string();
-  const std::string library_source = abys::test::read_file(fixture_dir / "library.lib");
-
-  std::ostringstream diagnostic_output;
-  abys::Diagnostics diagnostics(diagnostic_output);
-  abys::NamingOptions naming;
-  auto ast = abys::liberty::parse(library_source, diagnostics, "library.lib");
-  REQUIRE(ast.has_value());
-  auto cell_library =
-      abys::liberty::build_cell_library(std::move(*ast), diagnostics, "library.lib");
-  REQUIRE(cell_library.has_value());
-  auto mapping_library = std::make_shared<abys::mapping::Library>(*cell_library, diagnostics);
-
-  const auto library_diagnostics = diagnostic_output.str();
-  auto result =
-      abys::build_tig_from_systemverilog_text(source, source_name, "top", diagnostics, naming);
-  REQUIRE(result.ok);
-  abys::ir::TigTransformer transformer(result.design, diagnostics, naming);
-  transformer.aig();
-  std::shared_ptr<const boop::CellLibrary> cells(mapping_library, &mapping_library->cells());
-  REQUIRE(transformer.map(cells));
-
-  std::ostringstream output;
-  abys::ir::TigDumper(result.design, diagnostics, naming).dump(output);
-  abys::test::check_sv_snapshot(fixture_dir / "expected.sv", output.str(), diagnostic_output.str());
-
-  const auto bus_expected_path = fixture_dir / "expected_bus.sv";
-  if (std::filesystem::exists(bus_expected_path)) {
-    diagnostic_output.str("");
-    diagnostic_output << library_diagnostics;
-    auto bus_result =
-        abys::build_tig_from_systemverilog_text(source, source_name, "top", diagnostics, naming);
-    REQUIRE(bus_result.ok);
-    abys::ir::TigTransformer bus_transformer(bus_result.design, diagnostics, naming);
-    bus_transformer.aig(true);
-    REQUIRE(bus_transformer.map(std::move(cells)));
-
-    std::ostringstream bus_output;
-    abys::ir::TigDumper(bus_result.design, diagnostics, naming).dump(bus_output);
-    abys::test::check_sv_snapshot(bus_expected_path, bus_output.str(), diagnostic_output.str());
-  }
-}
-
-} // namespace
+#include "transform/fixture_cells.h"
 
 TEST_CASE("map and-inverter graphs", "[transform]") {
   const std::filesystem::path fixture_root = ABYS_MAP_FIXTURE_DIR;
   for (const auto &fixture_dir : abys::test::find_sv_fixtures(fixture_root)) {
     DYNAMIC_SECTION(fixture_dir.lexically_relative(fixture_root).string()) {
-      check_fixture(fixture_dir);
+      const auto check_fixture = [&](const std::filesystem::path &expected_path, bool bus) {
+        abys::test::check_sv_fixture_with_setup(expected_path, [&](abys::Diagnostics &diagnostics) {
+          auto cells = abys::test::load_fixture_cells(fixture_dir / "library.lib", diagnostics);
+          return [bus, cells = std::move(cells)](auto &transformer) {
+            transformer.aig(bus);
+            REQUIRE(transformer.map(cells));
+          };
+        });
+      };
+
+      check_fixture(fixture_dir / "expected.sv", false);
+      const auto bus_expected_path = fixture_dir / "expected_bus.sv";
+      if (std::filesystem::exists(bus_expected_path)) {
+        check_fixture(bus_expected_path, true);
+      }
     }
   }
 }

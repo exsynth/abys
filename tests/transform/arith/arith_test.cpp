@@ -1,50 +1,21 @@
 #include <filesystem>
-#include <memory>
-#include <sstream>
-#include <string>
-#include <utility>
 
 #include "catch_amalgamated.hpp"
 
-#include "abys/frontend/api.h"
-#include "abys/infra/naming.h"
-#include "abys/ir/tig_dumper.h"
-#include "abys/ir/tig_transformer.h"
-#include "abys/liberty/library.h"
-#include "abys/liberty/parser.h"
-#include "abys/mapping/library.h"
 #include "sv_fixture.h"
+#include "transform/fixture_cells.h"
 
 TEST_CASE("map arithmetic logic", "[transform]") {
   const std::filesystem::path fixture_root = ABYS_ARITH_FIXTURE_DIR;
   for (const auto &fixture_dir : abys::test::find_sv_fixtures(fixture_root)) {
     DYNAMIC_SECTION(fixture_dir.lexically_relative(fixture_root).string()) {
-      const auto input_path = fixture_dir / "input.sv";
-      const std::string source = abys::test::read_file(input_path);
-      const std::string source_name = input_path.filename().string();
-      const std::string library_source = abys::test::read_file(fixture_dir / "library.lib");
-
-      std::ostringstream diagnostic_output;
-      abys::Diagnostics diagnostics(diagnostic_output);
-      abys::NamingOptions naming;
-      auto ast = abys::liberty::parse(library_source, diagnostics, "library.lib");
-      REQUIRE(ast.has_value());
-      auto cell_library =
-          abys::liberty::build_cell_library(std::move(*ast), diagnostics, "library.lib");
-      REQUIRE(cell_library.has_value());
-      auto mapping_library = std::make_shared<abys::mapping::Library>(*cell_library, diagnostics);
-
-      auto result =
-          abys::build_tig_from_systemverilog_text(source, source_name, "top", diagnostics, naming);
-      REQUIRE(result.ok);
-      abys::ir::TigTransformer transformer(result.design, diagnostics, naming);
-      std::shared_ptr<const boop::CellLibrary> cells(mapping_library, &mapping_library->cells());
-      REQUIRE(transformer.arith(std::move(cells)));
-
-      std::ostringstream output;
-      abys::ir::TigDumper(result.design, diagnostics, naming).dump(output);
-      abys::test::check_sv_snapshot(fixture_dir / "expected.sv", output.str(),
-                                    diagnostic_output.str());
+      abys::test::check_sv_fixture_with_setup(
+          fixture_dir / "expected.sv", [&](abys::Diagnostics &diagnostics) {
+            auto cells = abys::test::load_fixture_cells(fixture_dir / "library.lib", diagnostics);
+            return [cells = std::move(cells)](auto &transformer) {
+              REQUIRE(transformer.arith(cells));
+            };
+          });
     }
   }
 }
