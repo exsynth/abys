@@ -1,10 +1,8 @@
-#include <algorithm>
 #include <filesystem>
 #include <memory>
 #include <sstream>
 #include <string>
 #include <utility>
-#include <vector>
 
 #include "catch_amalgamated.hpp"
 
@@ -15,19 +13,11 @@
 #include "abys/liberty/library.h"
 #include "abys/liberty/parser.h"
 #include "abys/mapping/library.h"
-#include "utils.h"
+#include "sv_fixture.h"
 
 TEST_CASE("map arithmetic logic", "[transform]") {
   const std::filesystem::path fixture_root = ABYS_ARITH_FIXTURE_DIR;
-  std::vector<std::filesystem::path> fixture_dirs;
-  for (const auto &entry : std::filesystem::recursive_directory_iterator(fixture_root)) {
-    if (entry.is_regular_file() && entry.path().filename() == "input.sv") {
-      fixture_dirs.push_back(entry.path().parent_path());
-    }
-  }
-  std::ranges::sort(fixture_dirs);
-
-  for (const auto &fixture_dir : fixture_dirs) {
+  for (const auto &fixture_dir : abys::test::find_sv_fixtures(fixture_root)) {
     DYNAMIC_SECTION(fixture_dir.lexically_relative(fixture_root).string()) {
       const auto input_path = fixture_dir / "input.sv";
       const std::string source = abys::test::read_file(input_path);
@@ -53,8 +43,8 @@ TEST_CASE("map arithmetic logic", "[transform]") {
 
       std::ostringstream output;
       abys::ir::TigDumper(result.design, diagnostics, naming).dump(output);
-      const std::string expected = abys::test::read_file(fixture_dir / "expected.sv");
-      CHECK(output.str() == expected);
+      abys::test::check_sv_snapshot(fixture_dir / "expected.sv", output.str(),
+                                    diagnostic_output.str());
     }
   }
 }

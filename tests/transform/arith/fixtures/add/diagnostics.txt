@@ -1,0 +1,7 @@
+warning: mapping library fallback used: AND2: Y <- A timing uses unit delay 1
+warning: mapping library fallback used: AND2: Y <- B timing uses unit delay 1
+warning: mapping library fallback used: INV: Y <- A timing uses unit delay 1
+warning: mapping library fallback used: OR2: Y <- A timing uses unit delay 1
+warning: mapping library fallback used: OR2: Y <- B timing uses unit delay 1
+warning: mapping library fallback used: XOR2: Y <- A timing uses unit delay 1
+warning: mapping library fallback used: XOR2: Y <- B timing uses unit delay 1

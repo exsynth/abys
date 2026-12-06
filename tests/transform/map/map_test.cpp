@@ -1,10 +1,8 @@
-#include <algorithm>
 #include <filesystem>
 #include <memory>
 #include <sstream>
 #include <string>
 #include <utility>
-#include <vector>
 
 #include "catch_amalgamated.hpp"
 
@@ -15,7 +13,7 @@
 #include "abys/liberty/library.h"
 #include "abys/liberty/parser.h"
 #include "abys/mapping/library.h"
-#include "utils.h"
+#include "sv_fixture.h"
 
 namespace {
 
@@ -35,6 +33,7 @@ void check_fixture(const std::filesystem::path &fixture_dir) {
   REQUIRE(cell_library.has_value());
   auto mapping_library = std::make_shared<abys::mapping::Library>(*cell_library, diagnostics);
 
+  const auto library_diagnostics = diagnostic_output.str();
   auto result =
       abys::build_tig_from_systemverilog_text(source, source_name, "top", diagnostics, naming);
   REQUIRE(result.ok);
@@ -45,11 +44,12 @@ void check_fixture(const std::filesystem::path &fixture_dir) {
 
   std::ostringstream output;
   abys::ir::TigDumper(result.design, diagnostics, naming).dump(output);
-  const std::string expected = abys::test::read_file(fixture_dir / "expected.sv");
-  CHECK(output.str() == expected);
+  abys::test::check_sv_snapshot(fixture_dir / "expected.sv", output.str(), diagnostic_output.str());
 
   const auto bus_expected_path = fixture_dir / "expected_bus.sv";
   if (std::filesystem::exists(bus_expected_path)) {
+    diagnostic_output.str("");
+    diagnostic_output << library_diagnostics;
     auto bus_result =
         abys::build_tig_from_systemverilog_text(source, source_name, "top", diagnostics, naming);
     REQUIRE(bus_result.ok);
@@ -59,8 +59,7 @@ void check_fixture(const std::filesystem::path &fixture_dir) {
 
     std::ostringstream bus_output;
     abys::ir::TigDumper(bus_result.design, diagnostics, naming).dump(bus_output);
-    const std::string bus_expected = abys::test::read_file(bus_expected_path);
-    CHECK(bus_output.str() == bus_expected);
+    abys::test::check_sv_snapshot(bus_expected_path, bus_output.str(), diagnostic_output.str());
   }
 }
 
@@ -68,15 +67,7 @@ void check_fixture(const std::filesystem::path &fixture_dir) {
 
 TEST_CASE("map and-inverter graphs", "[transform]") {
   const std::filesystem::path fixture_root = ABYS_MAP_FIXTURE_DIR;
-  std::vector<std::filesystem::path> fixture_dirs;
-  for (const auto &entry : std::filesystem::recursive_directory_iterator(fixture_root)) {
-    if (entry.is_regular_file() && entry.path().filename() == "input.sv") {
-      fixture_dirs.push_back(entry.path().parent_path());
-    }
-  }
-  std::ranges::sort(fixture_dirs);
-
-  for (const auto &fixture_dir : fixture_dirs) {
+  for (const auto &fixture_dir : abys::test::find_sv_fixtures(fixture_root)) {
     DYNAMIC_SECTION(fixture_dir.lexically_relative(fixture_root).string()) {
       check_fixture(fixture_dir);
     }
