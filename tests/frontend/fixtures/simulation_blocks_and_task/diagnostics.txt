@@ -1,0 +1,3 @@
+warning: ignoring task in synthesis lowering: report_value
+warning: ignoring procedural block: initial
+warning: ignoring procedural block: final

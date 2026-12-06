@@ -7,13 +7,13 @@ module top (
 
 
   always @(*)   begin
-    logic signed [3:0] abys_dumper_tmp3;
-    abys_dumper_tmp3 = unsigned_i;
-    signed_o = abys_dumper_tmp3;
+    logic signed [3:0] abys_dumper_tmp5;
+    abys_dumper_tmp5 = unsigned_i;
+    signed_o = abys_dumper_tmp5;
   end
   always @(*)   begin
-    logic [3:0] abys_dumper_tmp3;
-    abys_dumper_tmp3 = signed_i;
-    unsigned_o = abys_dumper_tmp3;
+    logic [3:0] abys_dumper_tmp5;
+    abys_dumper_tmp5 = signed_i;
+    unsigned_o = abys_dumper_tmp5;
   end
 endmodule

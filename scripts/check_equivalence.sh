@@ -32,6 +32,7 @@ gold_v="$tmp_dir/gold.v"
 gate_v="$tmp_dir/gate.v"
 equiv_v="$tmp_dir/equiv.v"
 dump_log="$tmp_dir/abys_dump.log"
+diagnostics_log="$tmp_dir/abys_diagnostics.log"
 equiv_log="$tmp_dir/yosys_equiv.log"
 orig_yosys_v="$tmp_dir/original_no_stop.v"
 
@@ -104,14 +105,18 @@ if [[ -z "${ABYS_COMMANDS:-}" ]]; then
 fi
 
 if ! env ABYS_ORIG_SV="$orig_sv" ABYS_LOWERED_SV="$lowered_sv" ABYS_TOP="$top" \
-  "$abys_bin" --commands "$ABYS_COMMANDS" >"$dump_log" 2>&1; then
-  echo "fail: abys lowering failed; tmp: $tmp_dir; log: $dump_log" >&2
+  "$abys_bin" --commands "$ABYS_COMMANDS" >"$dump_log" 2>"$diagnostics_log"; then
+  echo "fail: abys lowering failed; logs: $dump_log and $diagnostics_log" >&2
   exit 1
 fi
 
 if ! "$yosys_bin" -q "$equiv_ys" >"$equiv_log" 2>&1; then
   echo "fail: Yosys/slang equivalence failed; tmp: $tmp_dir; log: $equiv_log" >&2
   exit 1
+fi
+
+if [[ -n "${ABYS_DIAGNOSTICS_OUT:-}" ]]; then
+  sed '/^\[i\] /d' "$diagnostics_log" >"$ABYS_DIAGNOSTICS_OUT"
 fi
 
 rm -rf "$tmp_dir"

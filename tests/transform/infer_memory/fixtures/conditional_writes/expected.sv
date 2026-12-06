@@ -7,20 +7,20 @@ module top (
   output  logic [7:0] read_data_if,
   output  logic [7:0] read_data_else);
 
-  logic [7:0] memory_if [0:3];
-  logic [7:0] memory_else [0:3];
-  logic [1:0] abys_transformer_tmp0;
-  logic abys_transformer_tmp1;
-  logic [7:0] abys_transformer_tmp2;
-  logic [1:0] abys_transformer_tmp3;
-  logic abys_transformer_tmp4;
-  logic [7:0] abys_transformer_tmp5;
-  logic [1:0] abys_transformer_tmp6;
-  logic abys_transformer_tmp7;
-  logic [7:0] abys_transformer_tmp8;
   logic [1:0] abys_transformer_tmp9;
   logic abys_transformer_tmp10;
   logic [7:0] abys_transformer_tmp11;
+  logic [1:0] abys_transformer_tmp6;
+  logic abys_transformer_tmp7;
+  logic [7:0] abys_transformer_tmp8;
+  logic [1:0] abys_transformer_tmp0;
+  logic abys_transformer_tmp1;
+  logic [1:0] abys_transformer_tmp3;
+  logic abys_transformer_tmp4;
+  logic [7:0] memory_else [0:3];
+  logic [7:0] memory_if [0:3];
+  logic [7:0] abys_transformer_tmp2;
+  logic [7:0] abys_transformer_tmp5;
 
 
   always @(*)   begin
@@ -29,10 +29,10 @@ module top (
     abys_transformer_tmp11 = write_data;
   end
   always @(*)   begin
-    logic abys_dumper_tmp4;
-    abys_dumper_tmp4 = (!write_enable);
+    logic abys_dumper_tmp6;
+    abys_dumper_tmp6 = (!write_enable);
     abys_transformer_tmp6 = write_index;
-    abys_transformer_tmp7 = abys_dumper_tmp4;
+    abys_transformer_tmp7 = abys_dumper_tmp6;
     abys_transformer_tmp8 = write_data;
   end
   always @(*)   begin

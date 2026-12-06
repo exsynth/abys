@@ -40,30 +40,32 @@ public:
       return;
     }
     ExprId value = build_expr(*stmt.expr, builder_.get_expr_builder(), context_);
-    const std::string name(context_.current_subroutine->name);
-    builder_.get_expr_builder().update_value(name, value);
-    builder_.scheduled_assignments()[name] = value;
-    builder_.add_output(name, false, value);
+    const std::string subroutine_name =
+        context_.naming.rename_reserved_identifier(context_.current_subroutine->name);
+    builder_.get_expr_builder().update_value(subroutine_name, value);
+    builder_.scheduled_assignments()[subroutine_name] = value;
+    builder_.add_output(subroutine_name, false, value);
   }
 
   void handle(const slang::ast::VariableDeclStatement &stmt) {
     const auto &symbol = stmt.symbol;
-    const std::string name = lower_symbol_name(symbol, context_.special_symbols);
+    const auto scoped_name = context_.special_symbols.find(&symbol);
+    const std::string name = scoped_name == context_.special_symbols.end()
+                                 ? context_.rename_declared_identifier(symbol)
+                                 : scoped_name->second;
     builder_.add_local_variable(name);
-    if (const auto *init = symbol.getInitializer()) {
-      ExprId expr_id = build_expr(*init, builder_.get_expr_builder(), context_);
-      if (symbol.getType().isUnpackedArray()) {
-        expr_id = builder_.get_expr_builder().create_sequence(kInvalidExprId, expr_id, expr_id);
-      }
-      builder_.get_expr_builder().update_value(name, expr_id);
+    auto &expr_builder = builder_.get_expr_builder();
+    const auto *init = symbol.getInitializer();
+    ExprId expr_id = init ? build_expr(*init, expr_builder, context_)
+                          : build_unknown(symbol.getType(), expr_builder, context_);
+    if (symbol.getType().isUnpackedArray()) {
+      expr_id = expr_builder.create_sequence_with_base(expr_id, kInvalidExprId,
+                                                       expr_builder.unpacked_shape_id(expr_id));
+    }
+    expr_builder.update_value(name, expr_id);
+    if (init) {
       builder_.scheduled_assignments()[name] = expr_id;
       builder_.add_output(name, false, expr_id);
-    } else {
-      ExprId expr_id = build_unknown(symbol.getType(), builder_.get_expr_builder(), context_);
-      if (symbol.getType().isUnpackedArray()) {
-        expr_id = builder_.get_expr_builder().create_sequence(kInvalidExprId, expr_id, expr_id);
-      }
-      builder_.get_expr_builder().update_value(name, expr_id);
     }
   }
 
@@ -133,10 +135,10 @@ public:
     }
     const auto &assign = stmt.expr.as<slang::ast::AssignmentExpression>();
     ExprId rhs_id = build_assignment(assign);
-    const SignalWidth rhs_width = builder_.get_expr_builder().get_width(rhs_id);
+    const SignalWidth rhs_outer_dim = builder_.get_expr_builder().get_outer_dim(rhs_id);
     const bool nonblocking = assign.isNonBlocking();
     std::unordered_map<std::string, ExprId> to_restore;
-    lower_lhs_assignment(assign.left(), rhs_id, rhs_width, *assign.right().type,
+    lower_lhs_assignment(assign.left(), rhs_id, rhs_outer_dim, *assign.right().type,
                          builder_.get_expr_builder(), context_, &builder_.scheduled_assignments(),
                          [&](const std::string &output_name, ExprId expr_id) {
                            if (nonblocking && !to_restore.contains(output_name)) {
@@ -225,7 +227,7 @@ public:
     if (!stmt.loopVars.empty()) {
       builder_.create_context();
       for (const auto *var : stmt.loopVars) {
-        const std::string name = lower_symbol_name(*var, context_.special_symbols);
+        const std::string name = lower_symbol_name(*var, context_);
         builder_.add_local_variable(name);
         if (const auto *init = var->getInitializer()) {
           ExprId expr_id = build_expr(*init, builder_.get_expr_builder(), context_);
@@ -250,8 +252,8 @@ public:
       const auto &assign = init->as<slang::ast::AssignmentExpression>();
       assert(!assign.isNonBlocking());
       ExprId rhs_id = build_assignment(assign);
-      const SignalWidth rhs_width = builder_.get_expr_builder().get_width(rhs_id);
-      lower_lhs_assignment(assign.left(), rhs_id, rhs_width, *assign.right().type,
+      const SignalWidth rhs_outer_dim = builder_.get_expr_builder().get_outer_dim(rhs_id);
+      lower_lhs_assignment(assign.left(), rhs_id, rhs_outer_dim, *assign.right().type,
                            builder_.get_expr_builder(), context_, &builder_.scheduled_assignments(),
                            [&](const std::string &output_name, ExprId expr_id) {
                              builder_.get_expr_builder().update_value(output_name, expr_id);
@@ -306,8 +308,8 @@ public:
         const auto &assign = step->as<slang::ast::AssignmentExpression>();
         assert(!assign.isNonBlocking());
         ExprId rhs_id = build_assignment(assign);
-        const SignalWidth rhs_width = builder_.get_expr_builder().get_width(rhs_id);
-        const bool rhs_sign = builder_.get_expr_builder().get_sign(rhs_id);
+        const SignalWidth rhs_outer_dim = builder_.get_expr_builder().get_outer_dim(rhs_id);
+        const bool rhs_outer_sign = builder_.get_expr_builder().get_outer_sign(rhs_id);
         const auto rhs_value = builder_.get_expr_builder().try_evaluate(rhs_id);
         if (!rhs_value) {
           if (context_.current_subroutine) {
@@ -321,12 +323,12 @@ public:
           }
           return;
         }
-        const slang::SVInt rhs_sv(rhs_width, static_cast<uint64_t>(*rhs_value), rhs_sign);
+        const slang::SVInt rhs_sv(rhs_outer_dim, static_cast<uint64_t>(*rhs_value), rhs_outer_sign);
         rhs_id = builder_.get_expr_builder().find_or_create_const(
             rhs_sv.toString(slang::LiteralBase::Binary,
                             static_cast<slang::bitwidth_t>(slang::SVInt::MAX_BITS)),
-            rhs_width, rhs_sign);
-        lower_lhs_assignment(assign.left(), rhs_id, rhs_width, *assign.right().type,
+            rhs_outer_dim, rhs_outer_sign);
+        lower_lhs_assignment(assign.left(), rhs_id, rhs_outer_dim, *assign.right().type,
                              builder_.get_expr_builder(), context_,
                              &builder_.scheduled_assignments(),
                              [&](const std::string &output_name, ExprId expr_id) {

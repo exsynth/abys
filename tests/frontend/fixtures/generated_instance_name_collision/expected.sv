@@ -5,10 +5,10 @@ module top (
   output  logic [1:0] b_o);
 
 
-  child i_child_abys_gen_a_genblk0_0 (
+  child abys_scope_1_gen_a_i0_i_child (
     .d_i(a_i),
     .d_o(a_o)  );
-  child_abys_variant1 i_child_abys_gen_b_genblk0_0 (
+  abys_variant_1_child abys_scope_3_gen_b_i2_i_child (
     .d_i(b_i),
     .d_o(b_o)  );
 
@@ -25,7 +25,7 @@ module child (
   end
 endmodule
 
-module child_abys_variant1 (
+module abys_variant_1_child (
   input [1:0] d_i,
   output  logic [1:0] d_o);
 

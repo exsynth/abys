@@ -34,7 +34,7 @@ const char *definition_kind_to_string(slang::ast::DefinitionKind kind) {
   }
 }
 
-abys::ir::SignalWidth expr_width(const slang::ast::Expression &expr) {
+abys::ir::SignalWidth expr_bit_count(const slang::ast::Expression &expr) {
   return expr.type->getBitstreamWidth();
 }
 
@@ -42,56 +42,42 @@ bool expr_sign(const slang::ast::Expression &expr) {
   return expr.type->isSigned();
 }
 
-std::string make_verilog_identifier(std::string_view name) {
-  auto is_head = [](unsigned char character) {
-    return std::isalpha(character) != 0 || character == '_';
-  };
-  auto is_body = [](unsigned char character) {
-    return std::isalnum(character) != 0 || character == '_' || character == '$';
-  };
-  if (!name.empty() && is_head(static_cast<unsigned char>(name.front()))) {
-    bool simple = true;
-    for (char character : name) {
-      if (!is_body(static_cast<unsigned char>(character))) {
-        simple = false;
-        break;
-      }
-    }
-    if (simple) {
-      return std::string(name);
+std::string SlangLoweringContext::rename_declared_identifier(const slang::ast::Symbol &symbol,
+                                                             DiagnosticLevel level) {
+  auto name = naming.rename_reserved_identifier(symbol.name);
+  if (name != symbol.name && renamed_symbols.insert(&symbol).second) {
+    auto detail = std::string(symbol.name) + " -> " + name;
+    if (level == DiagnosticLevel::kError) {
+      diagnostics.error(DiagnosticId::kLoweringReservedIdentifierRenamed, std::move(detail));
+    } else {
+      diagnostics.warning(DiagnosticId::kLoweringReservedIdentifierRenamed, std::move(detail));
     }
   }
-
-  return "\\" + std::string(name) + " ";
-}
-
-std::string
-lower_symbol_name(const slang::ast::Symbol &symbol,
-                  std::unordered_map<const slang::ast::Symbol *, std::string> &special_symbols) {
-  auto it = special_symbols.find(&symbol);
-  if (it != special_symbols.end()) {
-    return it->second;
-  }
-  return make_verilog_identifier(symbol.name);
-}
-
-std::string
-register_symbol_name(const slang::ast::Symbol &symbol,
-                     std::unordered_map<const slang::ast::Symbol *, std::string> &special_symbols,
-                     std::string_view suffix) {
-  std::string name = std::string(symbol.name);
-  name += suffix;
-  name = make_verilog_identifier(name);
-  special_symbols[&symbol] = name;
   return name;
 }
 
-std::string
-extract_named_value(const slang::ast::Expression &expr,
-                    std::unordered_map<const slang::ast::Symbol *, std::string> &special_symbols) {
+std::string lower_symbol_name(const slang::ast::Symbol &symbol,
+                              const SlangLoweringContext &context) {
+  auto it = context.special_symbols.find(&symbol);
+  if (it != context.special_symbols.end()) {
+    return it->second;
+  }
+  return context.naming.rename_reserved_identifier(symbol.name);
+}
+
+std::string register_symbol_name(const slang::ast::Symbol &symbol, SlangLoweringContext &context,
+                                 std::string_view prefix) {
+  std::string name(prefix);
+  name += context.rename_declared_identifier(symbol);
+  context.special_symbols[&symbol] = name;
+  return name;
+}
+
+std::string extract_named_value(const slang::ast::Expression &expr,
+                                const SlangLoweringContext &context) {
   assert(expr.kind == slang::ast::ExpressionKind::NamedValue);
   const auto &named = expr.as<slang::ast::NamedValueExpression>();
-  return lower_symbol_name(named.symbol, special_symbols);
+  return lower_symbol_name(named.symbol, context);
 }
 
 std::optional<BitIndex> try_extract_constant_index(const slang::ast::Expression &expr) {
@@ -102,8 +88,8 @@ std::optional<BitIndex> try_extract_constant_index(const slang::ast::Expression 
   return constant_value->integer().as<int64_t>();
 }
 
-void get_width_sign(const slang::ast::Type &type, SignalWidth &width, bool &sign,
-                    Diagnostics &diagnostics) {
+void get_outer_dim_and_sign(const slang::ast::Type &type, SignalWidth &width, bool &sign,
+                            Diagnostics &diagnostics) {
   if (type.isUnpackedArray()) {
     const auto &ct = type.getCanonicalType();
     if (ct.kind != slang::ast::SymbolKind::FixedSizeUnpackedArrayType) {
@@ -123,21 +109,25 @@ void get_width_sign(const slang::ast::Type &type, SignalWidth &width, bool &sign
   }
 }
 
-SignalType get_signal_type(const slang::ast::Type &type, Diagnostics &diagnostics) {
-  SignalType signal_type;
+SignalShape get_signal_shape(const slang::ast::Type &type, Diagnostics &diagnostics) {
+  std::vector<SignalWidth> unpacked_dims;
   const slang::ast::Type *element_type = &type.getCanonicalType();
   while (element_type->kind == slang::ast::SymbolKind::FixedSizeUnpackedArrayType) {
     const auto &array_type = element_type->as<slang::ast::FixedSizeUnpackedArrayType>();
-    signal_type.unpacked_dims.push_back(array_type.range.width());
+    unpacked_dims.push_back(array_type.range.width());
     element_type = &array_type.elementType.getCanonicalType();
   }
   if (element_type->isUnpackedArray()) {
     diagnostics.error(DiagnosticId::kLoweringUnsupportedTypeReplacedWithBit);
-    return {{}, 1, false};
+    return {1, false, std::nullopt};
   }
-  signal_type.width = element_type->getBitstreamWidth();
-  signal_type.sign = element_type->isSigned();
-  return signal_type;
+  const SignalWidth width = element_type->getBitstreamWidth();
+  const bool sign = element_type->isSigned();
+  if (unpacked_dims.empty()) {
+    return {width, sign, std::nullopt};
+  }
+  const SignalWidth outer_dim = unpacked_dims.front();
+  return {outer_dim, false, UnpackedShape{std::move(unpacked_dims), width, sign}};
 }
 
 static bool unpacked_array_directions_require_alignment(const slang::ast::Type &source_type,
@@ -184,25 +174,25 @@ ExprId align_unpacked_array_directions(ExprId value, const slang::ast::Type &sou
   }
 
   const SignalWidth size = static_cast<SignalWidth>(source_array.range.width());
-  const SignalType element_type = get_signal_type(source_array.elementType, diagnostics);
-  SignalWidth element_width;
-  bool element_sign;
-  get_width_sign(source_array.elementType, element_width, element_sign, diagnostics);
+  const SignalShape element_shape = get_signal_shape(source_array.elementType, diagnostics);
+  const auto *unpacked_shape = element_shape.unpacked_shape();
+  const auto shape_id = unpacked_shape ? expr_builder.append_unpacked_shape(*unpacked_shape)
+                                       : ir::ExprGraph::kInvalidUnpackedShapeId;
   std::vector<ExprId> elements;
   elements.reserve(size);
   for (SignalWidth i = 0; i < size; ++i) {
     const ExprId index =
         expr_builder.find_or_create_const(i, ExprBuilder::minimum_unsigned_width(i), false);
     ExprId element = expr_builder.create_unpacked_select(
-        value, index, 0, static_cast<BitIndex>(size - 1), element_width, element_sign,
-        element_type.unpacked_dims, element_type.width, element_type.sign);
+        value, index, 0, static_cast<BitIndex>(size - 1), element_shape.outer_dim,
+        element_shape.outer_sign, shape_id);
     element = align_unpacked_array_directions(element, source_array.elementType,
                                               target_array.elementType, expr_builder, diagnostics);
     elements.push_back(element);
   }
-  const SignalType result_type = get_signal_type(target_type, diagnostics);
-  return expr_builder.create_gather(std::move(elements), result_type.unpacked_dims,
-                                    result_type.width, result_type.sign);
+  const SignalShape result_shape = get_signal_shape(target_type, diagnostics);
+  return expr_builder.create_gather(
+      std::move(elements), expr_builder.append_unpacked_shape(*result_shape.unpacked_shape()));
 }
 
 } // namespace abys::frontend

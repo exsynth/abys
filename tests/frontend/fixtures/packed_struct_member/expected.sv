@@ -7,14 +7,14 @@ module top (
 
 
   always @(*)   begin
-    logic abys_dumper_tmp4;
-    abys_dumper_tmp4 = value_i[2'b11];
-    flag_o = abys_dumper_tmp4;
+    logic abys_dumper_tmp5;
+    abys_dumper_tmp5 = value_i[2'b11];
+    flag_o = abys_dumper_tmp5;
   end
   always @(*)   begin
-    logic [2:0] abys_dumper_tmp3;
-    abys_dumper_tmp3 = value_i[1'b0 +: 3];
-    data_o = abys_dumper_tmp3;
+    logic [2:0] abys_dumper_tmp5;
+    abys_dumper_tmp5 = value_i[1'b0 +: 3];
+    data_o = abys_dumper_tmp5;
   end
   always @(*) begin
     begin

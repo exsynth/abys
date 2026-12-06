@@ -19,6 +19,24 @@ snapshot_begin() {
   snapshot_failures=0
 }
 
+snapshot_compare() {
+  local candidate="$1"
+  local expected="$2"
+  local snapshot_name="${expected#"$snapshot_root_dir/"}"
+  local optional="${3:-false}"
+
+  if cmp -s "$candidate" "$expected" ||
+    [[ "$optional" == true && ! -e "$expected" && ! -s "$candidate" ]]; then
+    echo "current: $snapshot_name"
+  elif $snapshot_check_only; then
+    snapshot_stale=1
+    echo "stale: $snapshot_name"
+  else
+    cp -- "$candidate" "$expected"
+    echo "updated: $snapshot_name"
+  fi
+}
+
 snapshot_check() {
   local input_file="$1"
   local expected_file="$2"
@@ -27,27 +45,27 @@ snapshot_check() {
   local commands="$5"
   local gate_liberty="${6:-}"
   local candidate="$snapshot_tmp_dir/$candidate_name.sv"
+  local diagnostics_candidate="$snapshot_tmp_dir/$candidate_name.diagnostics.txt"
+  local expected_stem="${expected_file%.sv}"
+  local expected_basename="${expected_stem##*/}"
+  local diagnostics_expected="${expected_stem%/*}/diagnostics${expected_basename#expected}.txt"
   local equivalence_log="$snapshot_tmp_dir/$candidate_name.equivalence.log"
   mkdir -p "$(dirname "$candidate")"
 
-  if ! env ABYS_COMMANDS="$commands" ABYS_GATE_LIBERTY="$gate_liberty" \
-    "$snapshot_equivalence_script" "$input_file" top "$candidate" >"$equivalence_log" 2>&1; then
+  if ! (
+    cd "$(dirname "$input_file")" &&
+      env ABYS_COMMANDS="$commands" ABYS_GATE_LIBERTY="$gate_liberty" \
+        ABYS_DIAGNOSTICS_OUT="$diagnostics_candidate" \
+        "$snapshot_equivalence_script" "${input_file##*/}" top "$candidate"
+  ) >"$equivalence_log" 2>&1; then
     cat "$equivalence_log" >&2
     echo "EQUIVALENCE CHECK FAILED: $test_name" >&2
     snapshot_failures=1
     return
   fi
 
-  if [[ -f "$expected_file" ]] && cmp -s "$candidate" "$expected_file"; then
-    echo "current: $test_name"
-  elif $snapshot_check_only; then
-    snapshot_stale=1
-    echo "stale: $test_name"
-  else
-    snapshot_stale=1
-    cp "$candidate" "$expected_file"
-    echo "updated: $test_name"
-  fi
+  snapshot_compare "$candidate" "$expected_file"
+  snapshot_compare "$diagnostics_candidate" "$diagnostics_expected" true
 }
 
 snapshot_finish() {

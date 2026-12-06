@@ -11,24 +11,24 @@ module top (
 
 
   always @(*)   begin
-    logic abys_dumper_tmp4;
-    abys_dumper_tmp4 = clocks[1'b1];
-    abys_builder_tmp0 = abys_dumper_tmp4;
+    logic abys_dumper_tmp6;
+    abys_dumper_tmp6 = clocks[1'b1];
+    abys_builder_tmp0 = abys_dumper_tmp6;
   end
   always @(*)   begin
-    logic abys_dumper_tmp4;
-    abys_dumper_tmp4 = resets[1'b1];
-    abys_builder_tmp1 = abys_dumper_tmp4;
+    logic abys_dumper_tmp6;
+    abys_dumper_tmp6 = resets[1'b1];
+    abys_builder_tmp1 = abys_dumper_tmp6;
   end
   always @(*)   begin
-    logic abys_dumper_tmp4;
-    abys_dumper_tmp4 = clocks[1'b0];
-    abys_builder_tmp2 = abys_dumper_tmp4;
+    logic abys_dumper_tmp6;
+    abys_dumper_tmp6 = clocks[1'b0];
+    abys_builder_tmp2 = abys_dumper_tmp6;
   end
   always @(*)   begin
-    logic abys_dumper_tmp4;
-    abys_dumper_tmp4 = resets[1'b0];
-    abys_builder_tmp3 = abys_dumper_tmp4;
+    logic abys_dumper_tmp6;
+    abys_dumper_tmp6 = resets[1'b0];
+    abys_builder_tmp3 = abys_dumper_tmp6;
   end
   always @(posedge abys_builder_tmp0 or negedge abys_builder_tmp1) begin
     if (!abys_builder_tmp1) begin
@@ -37,9 +37,9 @@ module top (
       end
     end else begin
       begin
-        logic abys_dumper_tmp10;
-        abys_dumper_tmp10 = d[1'b0];
-        q[1'b0] <= abys_dumper_tmp10;
+        logic abys_dumper_tmp12;
+        abys_dumper_tmp12 = d[1'b0];
+        q[1'b0] <= abys_dumper_tmp12;
       end
     end
   end
@@ -50,9 +50,9 @@ module top (
       end
     end else begin
       begin
-        logic abys_dumper_tmp10;
-        abys_dumper_tmp10 = d[1'b1];
-        q[1'b1] <= abys_dumper_tmp10;
+        logic abys_dumper_tmp12;
+        abys_dumper_tmp12 = d[1'b1];
+        q[1'b1] <= abys_dumper_tmp12;
       end
     end
   end

@@ -6,8 +6,8 @@ module top (
 
 
   always @(*)   begin
-    logic abys_dumper_tmp4;
-    abys_dumper_tmp4 = (a < b);
-    y = abys_dumper_tmp4;
+    logic abys_dumper_tmp6;
+    abys_dumper_tmp6 = (a < b);
+    y = abys_dumper_tmp6;
   end
 endmodule

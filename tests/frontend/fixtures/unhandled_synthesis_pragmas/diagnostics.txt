@@ -1,0 +1,4 @@
+warning: unhandled synthesis attribute: at input.sv:2:6: keep
+warning: unhandled synthesis comment: at input.sv:4:3: // synthesis custom_hint
+warning: unhandled synthesis attribute: at input.sv:6:23: custom_hint
+warning: unhandled synthesis comment: at input.sv:7:7: /* synthesis custom_hint */

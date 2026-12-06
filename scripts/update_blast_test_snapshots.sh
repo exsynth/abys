@@ -12,6 +12,11 @@ for input_file in "${inputs[@]}"; do
   snapshot_check "$input_file" "$test_dir/expected.sv" \
     "${test_dir#"$snapshot_root_dir"/}" "$relative_name" \
     'read_slang $env(ABYS_ORIG_SV) -top $env(ABYS_TOP); blast; dump $env(ABYS_LOWERED_SV)'
+  if [[ -f "$test_dir/expected_aig.sv" ]]; then
+    snapshot_check "$input_file" "$test_dir/expected_aig.sv" \
+      "${test_dir#"$snapshot_root_dir"/} (aig)" "$relative_name.aig" \
+      'read_slang $env(ABYS_ORIG_SV) -top $env(ABYS_TOP); blast; aig; dump $env(ABYS_LOWERED_SV)'
+  fi
 done
 
 snapshot_finish

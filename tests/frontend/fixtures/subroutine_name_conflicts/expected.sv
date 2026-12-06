@@ -22,17 +22,17 @@ function automatic [7:0] transform (
   input [7:0] value
 );
   begin
-    logic [7:0] abys_dumper_tmp4;
-    abys_dumper_tmp4 = (~value);
-    transform = abys_dumper_tmp4;
+    logic [7:0] abys_dumper_tmp6;
+    abys_dumper_tmp6 = (~value);
+    transform = abys_dumper_tmp6;
   end
 endfunction
 
 
   always @(*)   begin
-    logic [7:0] abys_dumper_tmp3;
-    abys_dumper_tmp3 = transform(a);
-    y = abys_dumper_tmp3;
+    logic [7:0] abys_dumper_tmp5;
+    abys_dumper_tmp5 = transform(a);
+    y = abys_dumper_tmp5;
   end
 endmodule
 
@@ -45,16 +45,16 @@ function automatic [7:0] transform (
   input [7:0] value
 );
   begin
-    logic [7:0] abys_dumper_tmp5;
-    abys_dumper_tmp5 = (value + 8'b1);
-    transform = abys_dumper_tmp5;
+    logic [7:0] abys_dumper_tmp7;
+    abys_dumper_tmp7 = (value + 8'b1);
+    transform = abys_dumper_tmp7;
   end
 endfunction
 
 
   always @(*)   begin
-    logic [7:0] abys_dumper_tmp3;
-    abys_dumper_tmp3 = transform(a);
-    y = abys_dumper_tmp3;
+    logic [7:0] abys_dumper_tmp5;
+    abys_dumper_tmp5 = transform(a);
+    y = abys_dumper_tmp5;
   end
 endmodule

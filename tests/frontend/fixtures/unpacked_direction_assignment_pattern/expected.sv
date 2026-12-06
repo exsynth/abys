@@ -12,24 +12,24 @@ module top (
 
 
   always @(*)   begin
-    logic [7:0] abys_dumper_tmp8 [0:3];
-    logic [7:0] abys_dumper_tmp16;
-    logic [7:0] abys_dumper_tmp12;
-    logic [7:0] abys_dumper_tmp10;
+    logic [7:0] abys_dumper_tmp10 [0:3];
+    logic [7:0] abys_dumper_tmp18;
     logic [7:0] abys_dumper_tmp14;
-    abys_dumper_tmp8 = values;
-    abys_dumper_tmp8[0] = value0;
-    abys_dumper_tmp8[1] = value1;
-    abys_dumper_tmp8[2] = value2;
-    abys_dumper_tmp8[3] = value3;
-    abys_dumper_tmp16 = abys_dumper_tmp8[32'sb0];
-    abys_dumper_tmp12 = abys_dumper_tmp8[32'sb10];
-    abys_dumper_tmp10 = abys_dumper_tmp8[32'sb11];
-    abys_dumper_tmp14 = abys_dumper_tmp8[32'sb1];
-    result0 = abys_dumper_tmp16;
-    result2 = abys_dumper_tmp12;
-    result3 = abys_dumper_tmp10;
-    result1 = abys_dumper_tmp14;
+    logic [7:0] abys_dumper_tmp12;
+    logic [7:0] abys_dumper_tmp16;
+    abys_dumper_tmp10 = values;
+    abys_dumper_tmp10[0] = value0;
+    abys_dumper_tmp10[1] = value1;
+    abys_dumper_tmp10[2] = value2;
+    abys_dumper_tmp10[3] = value3;
+    abys_dumper_tmp18 = abys_dumper_tmp10[32'sb0];
+    abys_dumper_tmp14 = abys_dumper_tmp10[32'sb10];
+    abys_dumper_tmp12 = abys_dumper_tmp10[32'sb11];
+    abys_dumper_tmp16 = abys_dumper_tmp10[32'sb1];
+    result0 = abys_dumper_tmp18;
+    result2 = abys_dumper_tmp14;
+    result3 = abys_dumper_tmp12;
+    result1 = abys_dumper_tmp16;
     values[0] = value0;
     values[1] = value1;
     values[2] = value2;

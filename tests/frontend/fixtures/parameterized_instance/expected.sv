@@ -16,10 +16,10 @@ module child (
 
 
   always @(*)   begin
-    logic [3:0] abys_dumper_tmp3;
-    logic [3:0] abys_dumper_tmp4;
-    abys_dumper_tmp3 = 1'b1;
-    abys_dumper_tmp4 = (a + abys_dumper_tmp3);
-    y = abys_dumper_tmp4;
+    logic [3:0] abys_dumper_tmp5;
+    logic [3:0] abys_dumper_tmp6;
+    abys_dumper_tmp5 = 1'b1;
+    abys_dumper_tmp6 = (a + abys_dumper_tmp5);
+    y = abys_dumper_tmp6;
   end
 endmodule

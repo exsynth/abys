@@ -16,7 +16,7 @@ module top (
   for (genvar i = 0; i < 1; i = i + 1) begin : gen_a
     child #(.Width(1)) i_child (.d_i(a_i), .d_o(a_o));
   end
-  for (genvar i = 0; i < 1; i = i + 1) begin : gen_b
+  for (genvar i = 2; i < 3; i = i + 1) begin : gen_b
     child #(.Width(2)) i_child (.d_i(b_i), .d_o(b_o));
   end
 endmodule

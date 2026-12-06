@@ -1,0 +1,2 @@
+warning: affine index materialized before dynamic access decomposition: packed masked assignment
+warning: affine index materialized before dynamic access decomposition: packed range
