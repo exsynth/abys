@@ -1,12 +1,12 @@
 module abys_child(
   input  logic \abys_a.in ,
-  output logic y
+  output logic abys_y
 );
   function automatic logic abys_pass(input logic abys_value);
     return abys_value;
   endfunction
 
-  assign y = abys_pass(\abys_a.in );
+  assign abys_y = abys_pass(\abys_a.in );
 endmodule
 
 module top(
@@ -21,5 +21,5 @@ module top(
   assign abys_abys_builder_tmp0 = abys_builder_tmp0;
   assign z = abys_abys_builder_tmp0;
 
-  abys_child abys_u_child(.\abys_a.in (~a), .y(y));
+  abys_child abys_u_child(.\abys_a.in (~a), .abys_y(y));
 endmodule

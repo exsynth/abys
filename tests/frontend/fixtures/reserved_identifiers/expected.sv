@@ -9,7 +9,7 @@ module top (
 
   abys_abys_child abys_abys_u_child (
     .\abys_abys_a.in (abys_builder_tmp0),
-    .y(y)  );
+    .abys_abys_y(y)  );
 
   always @(*)   begin
     abys_abys_builder_tmp0 = a;
@@ -29,7 +29,7 @@ endmodule
 
 module abys_abys_child (
   input \abys_abys_a.in ,
-  output  logic y);
+  output  logic abys_abys_y);
 
 
 function automatic abys_abys_pass (
@@ -44,6 +44,6 @@ endfunction
   always @(*)   begin
     logic abys_dumper_tmp5;
     abys_dumper_tmp5 = abys_abys_pass(\abys_abys_a.in );
-    y = abys_dumper_tmp5;
+    abys_abys_y = abys_dumper_tmp5;
   end
 endmodule

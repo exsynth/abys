@@ -132,11 +132,8 @@ public:
     if (symbol.direction == slang::ast::ArgumentDirection::In ||
         symbol.direction == slang::ast::ArgumentDirection::Out) {
       const auto module_id = current_module_id();
-      const auto &declaration = symbol.internalSymbol && symbol.internalSymbol->name == symbol.name
-                                    ? *symbol.internalSymbol
-                                    : symbol;
       const auto name_id =
-          builder_.intern_signal_name(module_id, context_.rename_declared_identifier(declaration));
+          builder_.intern_signal_name(module_id, naming_.rename_reserved_identifier(symbol.name));
       const auto *shape = signal_shape.unpacked_shape();
       const auto shape_id = shape ? builder_.append_unpacked_shape(module_id, *shape)
                                   : ir::Tig::Module::kInvalidUnpackedShapeId;
@@ -166,8 +163,16 @@ public:
       return;
     }
 
-    ModuleId module_id = builder_.create_module(context_.rename_declared_identifier(definition));
+    const auto module_id = builder_.create_module(
+        context_.rename_declared_identifier(definition, DiagnosticLevel::kError));
     module_ids_[&symbol] = module_id;
+
+    for (const auto *port : symbol.getPortList()) {
+      const auto *port_symbol = port->as_if<slang::ast::PortSymbol>();
+      const auto *internal = port_symbol ? port_symbol->internalSymbol : nullptr;
+      const auto &declaration = internal && internal->name == port->name ? *internal : *port;
+      context_.rename_declared_identifier(declaration, DiagnosticLevel::kError);
+    }
 
     auto previous_prefix = std::exchange(scope_prefix_, {});
     auto previous_path = std::exchange(scope_path_, {});

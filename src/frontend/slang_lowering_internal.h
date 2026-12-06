@@ -49,7 +49,7 @@ struct SlangLoweringContext {
   const slang::ast::SubroutineSymbol *current_subroutine = nullptr;
   bool current_subroutine_unsupported = false;
   std::unordered_map<const slang::ast::Symbol *, std::string> special_symbols;
-  std::unordered_set<const slang::ast::Symbol *> warned_reserved_identifiers;
+  std::unordered_set<const slang::ast::Symbol *> renamed_symbols;
   struct PackedBitKey {
     const slang::ast::ValueSymbol *symbol;
     BitIndex index;
@@ -66,7 +66,8 @@ struct SlangLoweringContext {
   std::unordered_map<PackedBitKey, std::string, PackedBitKeyHash> timing_bit_names;
   std::unordered_map<const slang::ast::SubroutineSymbol *, SubrId> subr_ids;
 
-  std::string rename_declared_identifier(const slang::ast::Symbol &symbol);
+  std::string rename_declared_identifier(const slang::ast::Symbol &symbol,
+                                         DiagnosticLevel level = DiagnosticLevel::kWarning);
   std::pair<SubrId, bool> get_or_create_subr_id(const slang::ast::SubroutineSymbol &symbol);
   void mark_subroutine_unsupported(const slang::ast::SubroutineSymbol &symbol);
 };

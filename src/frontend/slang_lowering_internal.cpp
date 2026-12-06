@@ -42,11 +42,16 @@ bool expr_sign(const slang::ast::Expression &expr) {
   return expr.type->isSigned();
 }
 
-std::string SlangLoweringContext::rename_declared_identifier(const slang::ast::Symbol &symbol) {
+std::string SlangLoweringContext::rename_declared_identifier(const slang::ast::Symbol &symbol,
+                                                             DiagnosticLevel level) {
   auto name = naming.rename_reserved_identifier(symbol.name);
-  if (name != symbol.name && warned_reserved_identifiers.insert(&symbol).second) {
-    diagnostics.warning(DiagnosticId::kLoweringReservedIdentifierRenamed,
-                        std::string(symbol.name) + " -> " + name);
+  if (name != symbol.name && renamed_symbols.insert(&symbol).second) {
+    auto detail = std::string(symbol.name) + " -> " + name;
+    if (level == DiagnosticLevel::kError) {
+      diagnostics.error(DiagnosticId::kLoweringReservedIdentifierRenamed, std::move(detail));
+    } else {
+      diagnostics.warning(DiagnosticId::kLoweringReservedIdentifierRenamed, std::move(detail));
+    }
   }
   return name;
 }

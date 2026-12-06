@@ -1,7 +1,8 @@
 warning: renamed identifier with reserved prefix: abys_builder_tmp0 -> abys_abys_builder_tmp0
 warning: renamed identifier with reserved prefix: abys_abys_builder_tmp0 -> abys_abys_abys_builder_tmp0
-warning: renamed identifier with reserved prefix: abys_child -> abys_abys_child
-warning: renamed identifier with reserved prefix: abys_a.in -> abys_abys_a.in
+error: renamed identifier with reserved prefix: abys_child -> abys_abys_child
+error: renamed identifier with reserved prefix: abys_a.in -> abys_abys_a.in
+error: renamed identifier with reserved prefix: abys_y -> abys_abys_y
 warning: renamed identifier with reserved prefix: abys_pass -> abys_abys_pass
 warning: renamed identifier with reserved prefix: abys_value -> abys_abys_value
 warning: renamed identifier with reserved prefix: abys_u_child -> abys_abys_u_child
